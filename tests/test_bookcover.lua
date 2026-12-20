@@ -13,7 +13,12 @@ local bytes = function(hex)
   end))
 end
 
-for name, hex in pairs({ ltr = Frame.LTR, rtl = Frame.RTL }) do
+for name, hex in pairs({
+  ltr = Frame.LTR,
+  rtl = Frame.RTL,
+  dark_ltr = Frame.DARK_LTR,
+  dark_rtl = Frame.DARK_RTL,
+}) do
   local png = bytes(hex)
   eq(png:sub(1, 8), '\137PNG\r\n\26\n', name .. ' png signature')
   eq(u32(png, 17), Frame.W, name .. ' width')

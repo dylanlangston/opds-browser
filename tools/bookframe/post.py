@@ -58,6 +58,9 @@ frame = Image.composite(lum, Image.new('L', (OUT_W, OUT_H), 255), small_a)
 
 hole = small_a.point(lambda v: 255 if v < 128 else 0).getbbox()
 ImageDraw.Draw(frame).rectangle(hole, fill=255)
+book_mask = a.getchannel('A').resize((OUT_W, OUT_H), Image.LANCZOS)
+dark = Image.composite(frame, ImageOps.invert(frame), book_mask)
+ImageDraw.Draw(dark).rectangle(hole, fill=0)
 book = a.getchannel('A').point(lambda v: 255 if v >= 128 else 0).resize((OUT_W, OUT_H)).getbbox()
 print('HOLE', hole, 'BOOK', book)
 ratios = [hole[i] / (OUT_W if i % 2 == 0 else OUT_H) for i in range(4)]
@@ -89,6 +92,9 @@ print('QUAD top %d..%d (%d)  bottom %d..%d (%d)' % (tw[0], tw[-1], tw[-1] - tw[0
 frame.save(os.path.join(OUT_DIR, 'frame-ltr.png'))
 rtl = ImageOps.mirror(frame)
 rtl.save(os.path.join(OUT_DIR, 'frame-rtl.png'))
+dark_rtl = ImageOps.mirror(dark)
+dark.save(os.path.join(OUT_DIR, 'frame-dark-ltr.png'))
+dark_rtl.save(os.path.join(OUT_DIR, 'frame-dark-rtl.png'))
 
 lines = [
     'local Frame = {}',
@@ -100,7 +106,7 @@ lines = [
     'Frame.SPINE_SLOPE = %.4f' % slope,
     '',
 ]
-for name, im in (('LTR', frame), ('RTL', rtl)):
+for name, im in (('LTR', frame), ('RTL', rtl), ('DARK_LTR', dark), ('DARK_RTL', dark_rtl)):
     buf = io.BytesIO()
     im.save(buf, 'PNG', optimize=True)
     hexs = buf.getvalue().hex()

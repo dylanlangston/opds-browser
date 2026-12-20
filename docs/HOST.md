@@ -48,7 +48,9 @@ the draw options cancels that inversion and keeps the image in its original
 colors. `Canvas.proxy` adds `invert = true` for every image draw when the host
 display is dark, so covers, thumbnails and the 3D book frame stay original
 while the surrounding UI follows the selected theme. The test harness models
-the same rule.
+the same rule. In dark themes (`S.dark`) the book page uses the generated
+`DARK_LTR`/`DARK_RTL` frame variant: same rendered book/spine shading, black
+page background and inverted (light) drop shadow, with a black cover window.
 
 ## Measured cost in the emulated firmware
 

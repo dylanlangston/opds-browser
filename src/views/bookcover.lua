@@ -13,14 +13,15 @@ local pack = function(hex)
   return out
 end
 
-local image, image_rtl
+local image, image_key
 local failed = {}
 
-local frame = function(rtl)
-  if image and image_rtl == rtl then
+local frame = function(rtl, dark)
+  local key = (rtl and 'r' or 'l') .. (dark and 'd' or 'l')
+  if image and image_key == key then
     return image
   end
-  if failed[rtl] then
+  if failed[key] then
     return nil
   end
   if image then
@@ -32,12 +33,18 @@ local frame = function(rtl)
   if not (S.ctx and S.ctx.image) then
     return nil
   end
+  local hex
+  if dark then
+    hex = rtl and FRAME.DARK_RTL or FRAME.DARK_LTR
+  else
+    hex = rtl and FRAME.RTL or FRAME.LTR
+  end
   local ok, decoded = pcall(function()
-    return S.ctx.image:decode(pack(rtl and FRAME.RTL or FRAME.LTR))
+    return S.ctx.image:decode(pack(hex))
   end)
-  image, image_rtl = ok and decoded or nil, rtl
+  image, image_key = ok and decoded or nil, key
   if not image then
-    failed[rtl] = true
+    failed[key] = true
     LOG.warn('bookcover', 'frame image unavailable: ' .. tostring(ok and 'nil' or decoded))
   end
   return image
@@ -131,7 +138,7 @@ Bookcover.draw = function(g, cover, bx, by, size, title, author, rtl)
       small = size_font(10, S.fonts and S.fonts.small),
     }
   end
-  local img = frame(rtl)
+  local img = frame(rtl, S.dark)
   local win = Bookcover.window({ x = bx, y = by, width = size.width, height = size.height }, rtl)
   g:rect(bx, by, size.width, size.height, { fill = true, color = 0 })
   if img then

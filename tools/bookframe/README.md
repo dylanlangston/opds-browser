@@ -18,8 +18,10 @@ places a perspective camera, and renders two 1200x1592 passes with Cycles:
 - draws a soft drop shadow from the book silhouette over paper white
 - downsamples 4x with premultiplied alpha to 300x398
 - measures the enclosed cover hole and the spine centerline
-- writes `W`, `H`, `WINDOW`, `SPINE`, `SPINE_SLOPE`, `LTR` and `RTL` (mirrored)
-  into `src/views/bookframe.lua`
+- builds the dark-mode variant by keeping the rendered book pixels and
+  inverting the background/shadow layer, with a black cover window
+- writes `W`, `H`, `WINDOW`, `SPINE`, `SPINE_SLOPE`, `LTR`, `RTL` (mirrored),
+  `DARK_LTR` and `DARK_RTL` into `src/views/bookframe.lua`
 
 Everything is opaque and the cover face is paper white, so the frame is drawn
 first and the cover image is painted over the face afterwards.

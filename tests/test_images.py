@@ -324,7 +324,7 @@ class BookFrame(unittest.TestCase):
         h = int(re.search(r'Frame\.H = (\d+)', src).group(1))
         window = [float(v) for v in re.search(r'Frame\.WINDOW = \{ ([^}]*) \}', src).group(1).split(',')]
         spine = float(re.search(r'Frame\.SPINE = ([\d.]+)', src).group(1))
-        for name in ('LTR', 'RTL'):
+        for name in ('LTR', 'RTL', 'DARK_LTR', 'DARK_RTL'):
             hexs = re.sub(r'\s+', '', re.search(rf'Frame\.{name} = \[\[(.*?)\]\]', src, re.S).group(1))
             yield name, w, h, window, spine, bytes.fromhex(hexs)
 
@@ -348,6 +348,8 @@ class BookFrame(unittest.TestCase):
 
     def test_window_is_flattened_paper(self):
         for name, w, h, window, spine, data in self.frames():
+            if name.startswith('DARK'):
+                continue
             im = Image.open(io.BytesIO(data)).convert('L')
             px = im.load()
             left, right = (window[0], window[2]) if name == 'LTR' else (1 - window[2], 1 - window[0])
@@ -357,6 +359,29 @@ class BookFrame(unittest.TestCase):
             self.assertEqual(off[:5], [], f'{name} window is paper white')
             at = spine if name == 'LTR' else 1 - spine
             self.assertTrue(at < left or at > right, f'{name} spine is outside the window')
+
+    def test_dark_frame_inverts_background_and_shadow_only(self):
+        light = {name: Image.open(io.BytesIO(data)).convert('L')
+                 for name, _, _, _, _, data in self.frames() if not name.startswith('DARK')}
+        dark = {name.replace('DARK_', ''): Image.open(io.BytesIO(data)).convert('L')
+                for name, _, _, _, _, data in self.frames() if name.startswith('DARK')}
+        self.assertEqual(set(light), {'LTR', 'RTL'})
+        self.assertEqual(set(dark), {'LTR', 'RTL'})
+        for name, im in dark.items():
+            lm = light[name]
+            lpx, dpx = lm.load(), im.load()
+            w, h = im.size
+            self.assertEqual(dpx[0, 0], 0, f'{name} dark background is black')
+            self.assertEqual(lpx[0, 0], 255, f'{name} light background is white')
+            sx = 280 if name == 'LTR' else 19
+            self.assertGreater(dpx[sx, 360], 0, f'{name} dark shadow is visible')
+            self.assertLess(lpx[sx, 360], 255, f'{name} light shadow is visible')
+            x0, y0 = int(0.227 * w) + 2, int(0.116 * h) + 2
+            x1, y1 = int(0.9 * w) - 2, int(0.892 * h) - 2
+            self.assertEqual(dpx[(x0 + x1) // 2, (y0 + y1) // 2], 0, f'{name} dark window is black')
+            xs = range(40, 65, 5) if name == 'LTR' else range(w - 65, w - 40, 5)
+            same = [(x, y) for y in range(60, 150, 10) for x in xs if dpx[x, y] == lpx[x, y]]
+            self.assertEqual(len(same), 9 * 5, f'{name} book spine colors are unchanged')
 
 
 if __name__ == '__main__':

@@ -224,6 +224,8 @@ class Browse(unittest.TestCase):
         self.assertGreater(win[3], 300, win)
         self.assertLess(int(frame[2]), int(cover[2]), 'the frame is drawn under the cover')
         self.assertLess(int(frame[3]), int(cover[3]), 'the frame is drawn under the cover')
+        frame_im = host.images[str(images[0][1][b'key'])]
+        self.assertEqual(frame_im.getpixel((0, 0)), 255, 'the light frame has a white background')
 
     def test_a_coverless_book_still_draws_the_book(self):
         list_feed = b'''<feed><title>Library</title>
@@ -391,6 +393,8 @@ class Browse(unittest.TestCase):
         self.assertEqual(len(images), 2, 'the book frame and cover are drawn')
         for call in images:
             self.assertTrue(call[4][b'invert'], 'frame and cover keep their original colors')
+        frame = host.images[str(images[0][1][b'key'])]
+        self.assertEqual(frame.getpixel((0, 0)), 0, 'the dark frame has a black background')
 
     def test_system_dark_mode_is_left_to_the_host(self):
         host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}), dark=True)

@@ -88,6 +88,7 @@ local draw = function(ctx, g)
   local system_dark = THEME.detect(ctx) == 'dark'
   local want_dark = THEME.resolve(ctx, S.settings.theme) == 'dark'
   local invert = want_dark ~= system_dark
+  S.dark = want_dark
   if invert then
     g:rect(0, 0, w, h, { fill = true, color = 15 })
   else
