@@ -12,7 +12,6 @@ return {
     redownload = '{name} erneut herunterladen?',
   },
   home = {
-    search = 'Suche',
     settings = 'Einstellungen',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Sprache',
     language_auto = 'Automatisch',
     pass = 'Passwort',
-    save = 'Speichern',
-    saved = 'Gespeichert',
     theme = 'Darstellung',
     theme_auto = 'Automatisch',
     theme_light = 'Hell',

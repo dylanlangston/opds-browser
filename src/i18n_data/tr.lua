@@ -12,7 +12,6 @@ return {
     redownload = '{name} yeniden indirilsin mi?',
   },
   home = {
-    search = 'Ara',
     settings = 'Ayarlar',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Dil',
     language_auto = 'Otomatik',
     pass = 'Parola',
-    save = 'Kaydet',
-    saved = 'Kaydedildi',
     theme = 'Tema',
     theme_auto = 'Otomatik',
     theme_light = 'Açık',

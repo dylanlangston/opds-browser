@@ -12,7 +12,6 @@ return {
     redownload = 'Tải lại {name}?',
   },
   home = {
-    search = 'Tìm kiếm',
     settings = 'Cài đặt',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Ngôn ngữ',
     language_auto = 'Tự động',
     pass = 'Mật khẩu',
-    save = 'Lưu',
-    saved = 'Đã lưu',
     theme = 'Giao diện',
     theme_auto = 'Tự động',
     theme_light = 'Sáng',

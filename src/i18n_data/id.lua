@@ -12,7 +12,6 @@ return {
     redownload = 'Unduh ulang {name}?',
   },
   home = {
-    search = 'Cari',
     settings = 'Pengaturan',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Bahasa',
     language_auto = 'Otomatis',
     pass = 'Kata sandi',
-    save = 'Simpan',
-    saved = 'Tersimpan',
     theme = 'Tema',
     theme_auto = 'Otomatis',
     theme_light = 'Terang',

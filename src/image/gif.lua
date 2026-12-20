@@ -77,14 +77,4 @@ GIF.open = function(value, opts)
   return job
 end
 
-GIF.first = function(data, opts)
-  opts = opts or {}
-  opts.max_frames = 1
-  local gif = GIF.decode(data, opts)
-  if not gif or not gif.frames[1] then
-    return nil, 'no_frame'
-  end
-  return { width = gif.width, height = gif.height, pixels = gif.frames[1].pixels }
-end
-
 return GIF

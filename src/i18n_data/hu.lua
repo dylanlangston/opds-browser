@@ -12,7 +12,6 @@ return {
     redownload = 'Újra letölti: {name}?',
   },
   home = {
-    search = 'Keresés',
     settings = 'Beállítások',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Nyelv',
     language_auto = 'Automatikus',
     pass = 'Jelszó',
-    save = 'Mentés',
-    saved = 'Mentve',
     theme = 'Téma',
     theme_auto = 'Automatikus',
     theme_light = 'Világos',

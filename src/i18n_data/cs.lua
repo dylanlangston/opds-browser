@@ -12,7 +12,6 @@ return {
     redownload = 'Stáhnout {name} znovu?',
   },
   home = {
-    search = 'Hledat',
     settings = 'Nastavení',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Jazyk',
     language_auto = 'Automaticky',
     pass = 'Heslo',
-    save = 'Uložit',
-    saved = 'Uloženo',
     theme = 'Motiv',
     theme_auto = 'Automaticky',
     theme_light = 'Světlý',

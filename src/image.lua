@@ -33,6 +33,4 @@ Image.format = function(data)
   end
 end
 
-Image.decodable = { jpeg = true, png = true, bmp = true }
-
 return Image

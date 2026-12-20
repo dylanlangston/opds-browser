@@ -12,7 +12,6 @@ return {
     redownload = '重新下载 {name}？',
   },
   home = {
-    search = '搜索',
     settings = '设置',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = '语言',
     language_auto = '自动',
     pass = '密码',
-    save = '保存',
-    saved = '已保存',
     theme = '主题',
     theme_auto = '自动',
     theme_light = '浅色',

@@ -12,7 +12,6 @@ return {
     redownload = '{name} を再ダウンロードしますか？',
   },
   home = {
-    search = '検索',
     settings = '設定',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = '言語',
     language_auto = '自動',
     pass = 'パスワード',
-    save = '保存',
-    saved = '保存しました',
     theme = 'テーマ',
     theme_auto = '自動',
     theme_light = 'ライト',

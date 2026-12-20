@@ -193,6 +193,4 @@ Store.save = function(ctx, settings, sources)
   return ok and result ~= false and result ~= nil
 end
 
-Store.DEFAULT_URL = DEFAULT_URL
-
 return Store

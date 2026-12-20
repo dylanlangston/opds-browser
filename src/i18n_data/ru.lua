@@ -12,7 +12,6 @@ return {
     redownload = 'Скачать {name} заново?',
   },
   home = {
-    search = 'Поиск',
     settings = 'Настройки',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Язык',
     language_auto = 'Автоматически',
     pass = 'Пароль',
-    save = 'Сохранить',
-    saved = 'Сохранено',
     theme = 'Тема',
     theme_auto = 'Автоматически',
     theme_light = 'Светлая',

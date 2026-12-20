@@ -12,7 +12,6 @@ return {
     redownload = 'Redownload {name}?',
   },
   home = {
-    search = 'Search',
     settings = 'Settings',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Language',
     language_auto = 'Automatic',
     pass = 'Password',
-    save = 'Save',
-    saved = 'Saved',
     theme = 'Theme',
     theme_auto = 'Automatic',
     theme_light = 'Light',

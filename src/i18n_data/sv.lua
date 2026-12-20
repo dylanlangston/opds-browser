@@ -12,7 +12,6 @@ return {
     redownload = 'Ladda ner {name} igen?',
   },
   home = {
-    search = 'Sök',
     settings = 'Inställningar',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Språk',
     language_auto = 'Automatiskt',
     pass = 'Lösenord',
-    save = 'Spara',
-    saved = 'Sparat',
     theme = 'Tema',
     theme_auto = 'Automatiskt',
     theme_light = 'Ljust',

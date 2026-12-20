@@ -12,7 +12,6 @@ return {
     redownload = 'Νέα λήψη του {name};',
   },
   home = {
-    search = 'Αναζήτηση',
     settings = 'Ρυθμίσεις',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Γλώσσα',
     language_auto = 'Αυτόματο',
     pass = 'Κωδικός',
-    save = 'Αποθήκευση',
-    saved = 'Αποθηκεύτηκε',
     theme = 'Θέμα',
     theme_auto = 'Αυτόματο',
     theme_light = 'Φωτεινό',

@@ -12,7 +12,6 @@ return {
     redownload = 'إعادة تنزيل {name}؟',
   },
   home = {
-    search = 'بحث',
     settings = 'الإعدادات',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'اللغة',
     language_auto = 'تلقائي',
     pass = 'كلمة المرور',
-    save = 'حفظ',
-    saved = 'تم الحفظ',
     theme = 'السمة',
     theme_auto = 'تلقائي',
     theme_light = 'فاتح',

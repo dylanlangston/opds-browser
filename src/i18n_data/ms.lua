@@ -12,7 +12,6 @@ return {
     redownload = 'Muat turun semula {name}?',
   },
   home = {
-    search = 'Cari',
     settings = 'Tetapan',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Bahasa',
     language_auto = 'Automatik',
     pass = 'Kata laluan',
-    save = 'Simpan',
-    saved = 'Disimpan',
     theme = 'Tema',
     theme_auto = 'Automatik',
     theme_light = 'Cerah',

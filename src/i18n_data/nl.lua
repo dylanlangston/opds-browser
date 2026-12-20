@@ -12,7 +12,6 @@ return {
     redownload = '{name} opnieuw downloaden?',
   },
   home = {
-    search = 'Zoeken',
     settings = 'Instellingen',
   },
   nav = {
@@ -41,8 +40,6 @@ return {
     language = 'Taal',
     language_auto = 'Automatisch',
     pass = 'Wachtwoord',
-    save = 'Opslaan',
-    saved = 'Opgeslagen',
     theme = 'Thema',
     theme_auto = 'Automatisch',
     theme_light = 'Licht',
