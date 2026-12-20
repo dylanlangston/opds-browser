@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(siteRoot, '..');
 const publicRoot = join(siteRoot, 'public');
+mkdirSync(publicRoot, { recursive: true });
 const venvPython = join(repoRoot, '.venv', 'bin', 'python');
 const python = existsSync(venvPython) ? venvPython : 'python3';
 
