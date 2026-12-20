@@ -209,3 +209,72 @@ end
 parts[#parts + 1] = '</content></entry></feed>'
 local long = assert(OPDS.parse(table.concat(parts), 'https://x.org/'))
 eq(long.entries[1].summary, table.concat(expect), 'many xhtml text nodes stay in order')
+
+local function tiny_entry(i, pad)
+  return '<entry><title>E'
+    .. i
+    .. '</title><link rel="http://opds-spec.org/acquisition" href="https://x.org/'
+    .. i
+    .. '.epub"/><summary>'
+    .. string.rep('x', pad or 0)
+    .. '</summary></entry>'
+end
+
+local mixed = '<feed><title>Mix</title>'
+  .. tiny_entry(1)
+  .. tiny_entry(2)
+  .. tiny_entry(3)
+  .. tiny_entry(99, 70000)
+  .. tiny_entry(4)
+  .. '</feed>'
+local mf = assert(PAGES.open(file_backend(mixed, 13), 'm.tmp', 'https://x.org/', 7))
+check(#mf.pages == 2, 'the oversized entry starts a fresh page instead of disappearing')
+eq(mf.entries[1].title, 'E1', 'page 1 materializes before the oversized entry')
+local mp1 = assert(PAGES.page(file_backend(mixed, 13), mf, 1, 7))
+eq(#mp1, 3, 'page 1 excludes the skipped oversized entry')
+eq(mp1[3].title, 'E3', 'page 1 ends before the oversized entry')
+local mp2 = assert(PAGES.page(file_backend(mixed, 13), mf, 2, 7))
+eq(#mp2, 1, 'page 2 has the entry after the oversized one')
+eq(mp2[1].title, 'E4', 'the entry after the oversized entry is reachable')
+check((mf.ends[1] or 0) < mf.pages[2], 'page 1 range ends before page 2 starts')
+
+local leading_big = '<feed><title>Big</title>' .. tiny_entry(99, 70000) .. tiny_entry(5) .. '</feed>'
+local lbf = assert(PAGES.open(file_backend(leading_big, 13), 'l.tmp', 'https://x.org/', 7))
+eq(#lbf.pages, 1, 'an oversized first entry does not create an empty page')
+eq(lbf.entries[1].title, 'E5', 'the first real entry is page 1')
+
+local huge_header = '<feed><title>H</title><!--'
+  .. string.rep('z', 200000)
+  .. '-->'
+  .. tiny_entry(1)
+  .. '</feed>'
+local hjob = assert(PAGES.start(file_backend(huge_header, 13), 'h.tmp', 'https://x.org/', 7))
+local max_buf = 0
+local state = PAGES.step(hjob)
+while state == 'more' do
+  max_buf = math.max(max_buf, #hjob.buf)
+  state = PAGES.step(hjob)
+end
+max_buf = math.max(max_buf, #hjob.buf)
+check(
+  max_buf <= PAGES.MAX_HEADER_BYTES + PAGES.STEP_BYTES + 32,
+  'the scan buffer stays bounded on a huge header'
+)
+local hf = assert(PAGES.finish(hjob))
+eq(hf.entries[1].title, 'E1', 'entries after a huge header still parse')
+
+local no_entries = '<feed><title>N</title>' .. string.rep('q', 660000) .. '</feed>'
+local njob = assert(PAGES.start(file_backend(no_entries, 13), 'n.tmp', 'https://x.org/', 7))
+local nmax = 0
+state = PAGES.step(njob)
+while state == 'more' do
+  nmax = math.max(nmax, #njob.buf)
+  state = PAGES.step(njob)
+end
+nmax = math.max(nmax, #njob.buf)
+check(
+  nmax <= PAGES.MAX_HEADER_BYTES + PAGES.STEP_BYTES + 32,
+  'a header-only feed cannot grow the scan buffer'
+)
+local nf = PAGES.finish(njob)
+check(nf == nil or #nf.entries == 0, 'a header-only huge feed is rejected or empty without exhausting memory')
