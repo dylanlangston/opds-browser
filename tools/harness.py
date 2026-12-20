@@ -268,6 +268,7 @@ class Host:
         self.L.execute('package = nil; io = nil; os = nil')
         self.L.execute(f"ctx.i18n.locale = {locale!r}")
         self.L.execute(f"dofile([[{(self.app / ENTRY).as_posix()}]])")
+        self.L.execute('load = nil; loadstring = nil; collectgarbage = nil; debug = nil; dofile = nil; require = nil')
         self.g.on_load(self.g.ctx)
         self._draw = self.L.eval('function() calls = {}; on_draw(ctx, g); return calls end')
         self._fire = self.L.eval('function(t) on_input(ctx, t) end')
@@ -289,9 +290,11 @@ class Host:
     def slice_read(self, p, offset=None, length=None):
         if not p.exists():
             return (None, b'not_found')
+        if length is not None and int(length) > 65536:
+            return (None, b'too_large')
         data = p.read_bytes()
         at = int(offset or 0)
-        n = min(int(length or 65536), 65536)
+        n = int(length or 65536)
         return data[at:at + n]
 
     def storage_read(self, name, offset=None, length=None):
@@ -403,6 +406,12 @@ class Host:
             im = im.convert('LA')
         else:
             im = im.convert('L')
+        mw = tget(opts, 'max_w') if opts is not None else None
+        mh = tget(opts, 'max_h') if opts is not None else None
+        if mw is not None or mh is not None:
+            box = (int(mw or im.width), int(mh or im.height))
+            if box[0] > 0 and box[1] > 0 and (im.width > box[0] or im.height > box[1]):
+                im.thumbnail(box, Image.LANCZOS)
         key = str(len(self.images))
         self.images[key] = im
         return key, im.width, im.height

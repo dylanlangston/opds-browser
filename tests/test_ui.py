@@ -136,6 +136,21 @@ def setUpModule():
 
 
 class Browse(unittest.TestCase):
+
+    def test_harness_matches_sandbox_restrictions(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
+        hidden = host.L.eval(
+            '(function() return load == nil and loadstring == nil and collectgarbage == nil '
+            'and debug == nil and dofile == nil and require == nil and io == nil and os == nil '
+            'and package == nil end)()'
+        )
+        self.assertTrue(hidden, 'forbidden sandbox globals are absent')
+        res = host.L.eval(
+            "(function() return ctx.storage:read('settings.txt', 0, 70000) end)()"
+        )
+        self.assertIsInstance(res, tuple)
+        self.assertIsNone(res[0])
+
     def test_home_lists_the_catalog(self):
         host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
         texts = host.texts()
