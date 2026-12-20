@@ -9,6 +9,11 @@ local Stream = {}
 
 Stream.MAX_ENTRIES = 64
 Stream.MAX_FEED_BYTES = 8388608
+Stream.MAX_DEPTH = 64
+Stream.MAX_NODES = 4096
+Stream.MAX_LINKS = 64
+Stream.MAX_FIELD_BYTES = 16384
+Stream.MAX_SUMMARY_BYTES = 65536
 
 local ENTRY_FIELDS = { title = 'title', id = 'id' }
 local FEED_FIELDS = { title = 'title', subtitle = 'subtitle' }
@@ -31,11 +36,14 @@ Stream.parse = function(text, base)
   LOG.verbose('opds', 'parse ' .. #text .. ' bytes')
   local feed = { entries = {}, links = {} }
   local names, holders, fields = {}, {}, {}
+  local field_parts, field_bytes = {}, {}
   local norm = {}
   local entry
   local root
   local summary_depth = 0
   local summary_parts = {}
+  local summary_bytes = 0
+  local node_count = 0
 
   local lname = function(name)
     local hit = norm[name]
@@ -51,18 +59,42 @@ Stream.parse = function(text, base)
     return hit
   end
 
+  local add_text = function(n, text)
+    local have = field_bytes[n] or 0
+    if have >= Stream.MAX_FIELD_BYTES then
+      return
+    end
+    local room = Stream.MAX_FIELD_BYTES - have
+    if #text > room then
+      text = text:sub(1, room)
+    end
+    local parts = field_parts[n]
+    if not parts then
+      parts = {}
+      field_parts[n] = parts
+    end
+    parts[#parts + 1] = text
+    field_bytes[n] = have + #text
+  end
+
   local handler = {}
   function handler:starttag(tag)
+    node_count = node_count + 1
+    if node_count > Stream.MAX_NODES or #names >= Stream.MAX_DEPTH then
+      error('document too large')
+    end
     local name = lname(tag.name)
     root = root or name
     local n = #names + 1
     names[n] = name
+    field_parts[n], field_bytes[n] = nil, 0
     if name == 'content' or name == 'summary' then
       summary_depth = summary_depth + 1
     end
     if name == 'entry' then
       entry = Entry.new()
       summary_parts = {}
+      summary_bytes = 0
       return
     end
     local holder, field
@@ -84,41 +116,56 @@ Stream.parse = function(text, base)
     holders[n], fields[n] = holder, field
     if name == 'link' and tag.attrs and tag.attrs.href then
       local link = Entry.link(base, tag.attrs)
-      if entry then
-        entry.links[#entry.links + 1] = link
-      else
-        feed.links[#feed.links + 1] = link
+      local list = entry and entry.links or feed.links
+      if #list < Stream.MAX_LINKS then
+        list[#list + 1] = link
       end
     end
   end
   function handler:text(t)
     if entry and summary_depth > 0 then
-      summary_parts[#summary_parts + 1] = XML.unescape(t)
+      local room = Stream.MAX_SUMMARY_BYTES - summary_bytes
+      if room > 0 then
+        local s = XML.unescape(t)
+        if #s > room then
+          s = s:sub(1, room)
+        end
+        summary_parts[#summary_parts + 1] = s
+        summary_bytes = summary_bytes + #s
+      end
       return
     end
     local n = #names
-    local holder = holders[n]
-    if holder then
-      local field = fields[n]
-      holder[field] = (holder[field] or '') .. XML.unescape(t)
+    if holders[n] then
+      add_text(n, XML.unescape(t))
     end
   end
   function handler:cdata(t)
     if entry and summary_depth > 0 then
-      summary_parts[#summary_parts + 1] = t
+      local room = Stream.MAX_SUMMARY_BYTES - summary_bytes
+      if room > 0 then
+        if #t > room then
+          t = t:sub(1, room)
+        end
+        summary_parts[#summary_parts + 1] = t
+        summary_bytes = summary_bytes + #t
+      end
       return
     end
     local n = #names
-    local holder = holders[n]
-    if holder then
-      local field = fields[n]
-      holder[field] = (holder[field] or '') .. t
+    if holders[n] then
+      add_text(n, t)
     end
   end
   function handler:endtag(tag)
     local name = lname(tag.name)
     local n = #names
+    local holder, field = holders[n], fields[n]
+    if holder and field and field_parts[n] then
+      holder[field] = table.concat(field_parts[n])
+    end
     names[n], holders[n], fields[n] = nil, nil, nil
+    field_parts[n], field_bytes[n] = nil, 0
     if (name == 'content' or name == 'summary') and summary_depth > 0 then
       summary_depth = summary_depth - 1
     end
@@ -126,6 +173,7 @@ Stream.parse = function(text, base)
       if #summary_parts > 0 then
         entry.summary = table.concat(summary_parts)
         summary_parts = {}
+        summary_bytes = 0
       end
       if #feed.entries < Stream.MAX_ENTRIES then
         local done = Entry.finish(entry)

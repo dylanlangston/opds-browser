@@ -278,3 +278,32 @@ check(
 )
 local nf = PAGES.finish(njob)
 check(nf == nil or #nf.entries == 0, 'a header-only huge feed is rejected or empty without exhausting memory')
+
+local STREAM = dofile('src/opds/stream.lua')
+local deep_feed = '<feed>' .. string.rep('<a>', 100) .. string.rep('</a>', 100) .. '</feed>'
+local deep_res, deep_err = OPDS.parse(deep_feed, 'https://x.org/')
+eq(deep_res, nil, 'over-deep streaming feed is refused')
+eq(deep_err, 'malformed', 'over-deep feed reports malformed')
+local links_feed = '<feed><title>L</title>'
+  .. string.rep('<link rel="x" href="https://x.org/"/>', 500)
+  .. '</feed>'
+local many_links = assert(OPDS.parse(links_feed, 'https://x.org/'))
+check(#many_links.links <= STREAM.MAX_LINKS, 'feed links are capped')
+local wide_nodes = { '<feed><title>W</title>' }
+for i = 1, STREAM.MAX_NODES do
+  wide_nodes[#wide_nodes + 1] = '<x/>'
+end
+wide_nodes[#wide_nodes + 1] = '</feed>'
+local wide_stream, wide_err = OPDS.parse(table.concat(wide_nodes), 'https://x.org/')
+eq(wide_stream, nil, 'streaming node count is capped')
+eq(wide_err, 'malformed', 'over-wide feed reports malformed')
+local long_xml = '<feed><title>' .. string.rep('t', STREAM.MAX_FIELD_BYTES * 2) .. '</title></feed>'
+local capped_title = assert(OPDS.parse(long_xml, 'https://x.org/'))
+eq(#capped_title.title, STREAM.MAX_FIELD_BYTES, 'feed title text is capped')
+local big_summary = '<feed><entry><title>B</title><content>'
+  .. string.rep('s', STREAM.MAX_SUMMARY_BYTES * 2)
+  .. '</content></entry></feed>'
+local capped_summary = assert(OPDS.parse(big_summary, 'https://x.org/'))
+eq(#capped_summary.entries[1].summary, STREAM.MAX_SUMMARY_BYTES, 'entry summary text is capped')
+local split_title = assert(OPDS.parse('<feed><title>aa<![CDATA[bb]]>cc</title></feed>', 'https://x.org/'))
+eq(split_title.title, 'aabbcc', 'adjacent text chunks for a field are concatenated')

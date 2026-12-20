@@ -62,3 +62,9 @@ for _ = 1, XML.MAX_NODES + 1 do
 end
 wide[#wide + 1] = '</r>'
 eq(XML.parse(table.concat(wide)), nil, 'a document with too many nodes is refused')
+
+eq(XML.unescape('&#0;'), '&#0;', 'NUL character references are rejected')
+eq(XML.unescape('&#xD800;'), '&#xD800;', 'surrogate references are rejected')
+eq(XML.unescape('&#x110000;'), '&#x110000;', 'out-of-range references are rejected')
+eq(XML.unescape('&#9;&#10;&#13;'), '\9\10\13', 'legal control references decode')
+eq(XML.unescape('&#x10FFFF;'), utf8.char(0x10FFFF), 'highest legal code point decodes')

@@ -6,6 +6,14 @@ local ENTITIES = { amp = '&', lt = '<', gt = '>', quot = '"', apos = "'" }
 XML.MAX_DEPTH = 64
 XML.MAX_NODES = 4096
 
+local valid_code = function(code)
+  return code == 9
+    or code == 10
+    or code == 13
+    or (code >= 32 and code <= 0xD7FF)
+    or (code >= 0xE000 and code <= 0xFFFD)
+    or (code >= 0x10000 and code <= 0x10FFFF)
+end
 local entity = function(name)
   if name:byte(1) == 35 then
     local num, base = name:sub(2), 10
@@ -13,7 +21,7 @@ local entity = function(name)
       num, base = num:sub(2), 16
     end
     local code = tonumber(num, base)
-    if code then
+    if code and code % 1 == 0 and valid_code(code) then
       local ok, ch = pcall(utf8.char, code)
       if ok then
         return ch
