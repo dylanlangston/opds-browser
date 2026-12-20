@@ -29,11 +29,13 @@ do
   local request = HOST.request
   local proxy, aliases, report
 
+  local real_files
   local install_proxy = function()
-    local real = STATE.ctx.files
     if proxy then
-      return real, proxy
+      return real_files, proxy
     end
+    real_files = STATE.ctx.files
+    local real = real_files
     aliases = {}
     proxy = setmetatable({}, {
       __index = function(_, key)
@@ -60,7 +62,7 @@ do
       end,
     })
     STATE.ctx.files = proxy
-    return real, proxy
+    return real_files, proxy
   end
 
   local read_all = function(real, name)
@@ -122,6 +124,9 @@ do
       return request(url, cb, headers, save, method, body, follow)
     end
     local size = target.file and tonumber(real:size(target.file) or 0) or 0
+    if report and name then
+      report('file ' .. tostring(target.file) .. ' size=' .. tostring(size))
+    end
     if report and not name then
       report(
         'http '
@@ -941,6 +946,8 @@ do
       end)
       local ok2, err = pcall(function()
         if i == 1 then
+          STATE.screen = 'feed'
+          HOST.invalidate()
           CATALOG.open(url)
         elseif i <= pages and STATE.feed then
           CATALOG.page(1)
