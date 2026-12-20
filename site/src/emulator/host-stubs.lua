@@ -124,12 +124,15 @@ ctx.storage = make_space('storage')
 ctx.files = make_space('files')
 ctx.files.path = '/AppFiles/opdsbrowser'
 
-function make_response(status, body, headers, nbytes)
+function make_response(status, body, headers, nbytes, err, saved, ok)
   return {
+    ok = ok ~= false and status ~= nil,
     status = status,
     body = body or '',
     headers = headers or {},
     bytes = nbytes or #(body or ''),
+    err = err,
+    saved = saved,
   }
 end
 
@@ -164,12 +167,13 @@ ctx.net = {
       parts[np] = tostring(k) .. '\0' .. tostring(v) .. '\0'
     end
     local save = opts.save
-    local dispatch = function(err, status, body, headers_blob, nbytes)
-      if err then
-        fn(ctx, nil)
-        return
+    local dispatch = function(transport_err, status, body, headers_blob, nbytes, saved, field_err)
+      local headers = parse_headers(headers_blob or '')
+      if transport_err then
+        fn(ctx, make_response(nil, nil, headers, 0, field_err or 'network', false, false))
+      else
+        fn(ctx, make_response(status, body, headers, nbytes, field_err, saved, true))
       end
-      fn(ctx, make_response(status, body, parse_headers(headers_blob or ''), nbytes))
     end
     py_net_request(
       tostring(opts.url or ''),
@@ -183,7 +187,7 @@ ctx.net = {
       tonumber(save and save.max_bytes) or 786432,
       dispatch
     )
-    return nil
+    return { cancel = function() end }
   end,
   keep_wifi = function(self, ms) end,
 }

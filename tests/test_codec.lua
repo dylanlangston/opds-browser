@@ -85,6 +85,12 @@ local bjob = assert(Codec.open(bmp))
 eq(bjob.format, 'bmp', 'bmp format detected')
 eq(collect(bjob), bfull.pixels, 'bmp row streaming matches full decode')
 
+local BMPWrite = dofile('src/image/bmp_write.lua')
+local written = assert(BMP.decode(BMPWrite.gray(3, 2, { 'abc', 'def' })))
+eq(written.width, 3, 'written bmp width')
+eq(written.height, 2, 'written bmp height')
+eq(written.pixels, 'abcdef', 'written bmp keeps row order and handles padding')
+
 local png_sig = '\137PNG\r\n\26\n' .. string.rep('\0', 40)
 local pjob, perr = Codec.open(png_sig)
 eq(pjob, nil, 'png has no lua row decoder')

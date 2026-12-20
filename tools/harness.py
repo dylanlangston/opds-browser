@@ -43,11 +43,17 @@ local function make_font(name, px, lh)
 end
 
 function make_image(key, w, h)
-  return { key = key, width = w, height = h, release = function() end }
+  return { key = key, width = w, height = h, release = function(self)
+    if not self._released then
+      self._released = true
+      py_image_release(key)
+    end
+  end }
 end
 
-function make_response(status, body, headers, nbytes)
-  return { status = status, body = body, headers = headers, bytes = nbytes or #(body or '') }
+function make_response(status, body, headers, nbytes, err, saved, ok)
+  return { ok = ok ~= false and status ~= nil, status = status, body = body, headers = headers,
+           bytes = nbytes or #(body or ''), err = err, saved = saved }
 end
 
 function id(t) return t end
@@ -107,9 +113,9 @@ ctx.files = {
 }
 ctx.net = {
   request = function(self, opts, fn)
-    local status, body, blob, nbytes, err = py_net_request(opts)
-    if err then
-      return nil
+    local status, body, blob, nbytes, err, saved, ok = py_net_request(opts)
+    if err == 'busy' then
+      return nil, 'busy'
     end
     local headers = {}
     if blob then
@@ -129,8 +135,8 @@ ctx.net = {
         at = z + 1
       end
     end
-    fn(ctx, make_response(status, body, headers, nbytes))
-    return nil
+    fn(ctx, make_response(status, body, headers, nbytes, err, saved, ok))
+    return { cancel = function() end }
   end,
   keep_wifi = function(self, ms) end,
 }
@@ -219,6 +225,7 @@ class Host:
         self.sandbox.mkdir(parents=True, exist_ok=True)
         self.user_root.mkdir(parents=True, exist_ok=True)
         self.images = {}
+        self.live_images = set()
         self.toasts = []
         self.longtask = []
         self.dialogs = []
@@ -256,6 +263,7 @@ class Host:
             'py_millis': lambda: self.millis,
             'py_dark': lambda: self.dark,
             'py_image_decode': self.image_decode,
+            'py_image_release': self.image_release,
             'py_after': self.after,
             'py_longtask': lambda what: self.longtask.append(text(what)),
         }
@@ -338,6 +346,9 @@ class Host:
         return True
 
     def net_request(self, opts):
+        if getattr(self, 'net_busy', 0) > 0:
+            self.net_busy -= 1
+            return None, None, b'', 0, b'busy', False, False
         url = text(tget(opts, 'url'))
         headers = {}
         h = tget(opts, 'headers')
@@ -346,20 +357,31 @@ class Host:
                 headers[text(k)] = text(v)
         method = text(tget(opts, 'method', 'GET'))
         payload = tget(opts, 'body')
-        status, body, out_headers = self.fetch(url, headers, method, payload)
+        try:
+            status, body, out_headers = self.fetch(url, headers, method, payload)
+        except Exception:
+            return None, None, b'', 0, b'io_error', False, False
         full = raw(body or b'')
         save = tget(opts, 'save')
+        err, saved, ok = None, None, True
         if save is not None:
-            self.sandbox_path(tget(save, 'name')).write_bytes(full)
-            body = b''
+            saved = False
+            if 200 <= int(status) < 300:
+                self.sandbox_path(tget(save, 'name')).write_bytes(full)
+                saved = True
+                body = b''
+            else:
+                body = full[:131072]
         else:
             body = full[:131072]
+            if len(full) > 131072:
+                err = b'limit_exceeded'
         blob = bytearray()
         for k, v in out_headers.items():
             kb = k.encode() if isinstance(k, str) else k
             vb = v.encode() if isinstance(v, str) else v
             blob += raw(kb) + b'\0' + raw(vb) + b'\0'
-        return status, body, bytes(blob), len(full), None
+        return status, body, bytes(blob), len(full), err, saved, ok
 
     def fetch(self, url, headers, method='GET', payload=None):
         if callable(self.net):
@@ -395,7 +417,12 @@ class Host:
         self.dialogs.append(text(tget(opts, 'title', '')))
         fn(self.g.ctx, self.confirm_answer)
 
+    def image_release(self, key):
+        self.live_images.discard(text(key))
+
     def image_decode(self, data, opts):
+        if len(self.live_images) >= 8:
+            return None, 'limit_exceeded'
         try:
             im = Image.open(io.BytesIO(raw(data)))
         except Exception:
@@ -414,6 +441,7 @@ class Host:
                 im.thumbnail(box, Image.LANCZOS)
         key = str(len(self.images))
         self.images[key] = im
+        self.live_images.add(key)
         return key, im.width, im.height
 
     def fire(self, kind, phase=None, x=0, y=0, gesture=None, key=None):

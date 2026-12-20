@@ -575,6 +575,8 @@ export class OpdsLuaEmulator {
                 new Uint8Array(0),
                 buildHeaderBlob({ 'content-type': 'image/png' }),
                 ref.length,
+                true,
+                null,
               ]);
               unref(state, callback);
               if (!result.ok) {
@@ -594,11 +596,23 @@ export class OpdsLuaEmulator {
           }
           let responseBody = response.body;
           const nbytes = response.body.length;
+          let saved: boolean | null = null;
+          let fieldErr: string | null = null;
           if (hasSave) {
-            this.fs.write(saveTo === 'storage' ? 'storage' : 'files', '', saveName, response.body);
-            responseBody = new Uint8Array(0);
+            if (response.status >= 200 && response.status < 300) {
+              this.fs.write(saveTo === 'storage' ? 'storage' : 'files', '', saveName, response.body);
+              responseBody = new Uint8Array(0);
+              saved = true;
+            } else {
+              saved = false;
+              if (responseBody.length > MAX_BODY) {
+                responseBody = responseBody.slice(0, MAX_BODY);
+                fieldErr = 'limit_exceeded';
+              }
+            }
           } else if (responseBody.length > MAX_BODY) {
             responseBody = responseBody.slice(0, MAX_BODY);
+            fieldErr = 'limit_exceeded';
           }
           const result = callRef(state, callback, [
             null,
@@ -606,6 +620,8 @@ export class OpdsLuaEmulator {
             responseBody,
             buildHeaderBlob(response.headers),
             nbytes,
+            saved,
+            fieldErr,
           ]);
           unref(state, callback);
           if (!result.ok) {
@@ -618,7 +634,7 @@ export class OpdsLuaEmulator {
             return;
           }
           const message = error instanceof Error ? error.message : 'network error';
-          const result = callRef(state, callback, [message, 0, new Uint8Array(0), '', 0]);
+          const result = callRef(state, callback, [message, 0, new Uint8Array(0), '', 0, false, 'io_error']);
           unref(state, callback);
           if (!result.ok) {
             this.reportRuntimeError(result.error ?? 'network error callback failed');

@@ -9,6 +9,7 @@ local ANIM = dofile('src/viewmodels/anim.lua')
 local MODELS = dofile('src/models.lua')
 local STORE = dofile('src/store.lua')
 local COVERS = dofile('src/viewmodels/covers.lua')
+local COVERFULL = dofile('src/viewmodels/coverfull.lua')
 local PULSE = dofile('src/viewmodels/pulse.lua')
 
 local Catalog = {}
@@ -190,6 +191,7 @@ Catalog.back = function()
   end
   if S.cover_full then
     S.cover_full = nil
+    S.cover_zoom, S.cover_cx, S.cover_cy = 1, 0.5, 0.5
     H.invalidate()
     return true
   end
@@ -224,6 +226,8 @@ Catalog.back = function()
     return true
   end
   if from == 'book' then
+    COVERFULL.release()
+    S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
     S.screen = S.book_from or 'feed'
     S.book_from = nil
     requeue()
@@ -232,6 +236,8 @@ Catalog.back = function()
   end
   if from == 'search' then
     S.screen = 'feed'
+    S.results = nil
+    S.query = ''
     requeue()
     H.invalidate()
     return true
@@ -264,8 +270,12 @@ Catalog.entry = function(e)
     S.book = MODELS.book(e)
     S.book_scroll = 0
     S.cover_full = nil
+    S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
     S.download = nil
     S.screen = 'book'
+    COVERFULL.release()
+    COVERS.cancel()
+    COVERS.retain(S.book.cover, 5)
     if S.book.cover ~= '' then
       COVERS.queue({ { cover = S.book.cover } })
     end

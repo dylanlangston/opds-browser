@@ -7,6 +7,8 @@ local Net = {}
 Net.ACCEPT = 'application/atom+xml, application/xml;q=0.9, image/jpeg, */*;q=0.8'
 Net.MAX_REDIRECTS = 5
 Net.CHUNK = 65536
+Net.BUSY_DELAY = 150
+Net.MAX_BUSY = 80
 
 function Net.auth(ctx, user, pass)
   if not user or user == '' then
@@ -46,7 +48,7 @@ local saved_file = function(ctx, save, headers, status, done)
   local ok, size = pcall(function()
     return tonumber(reader:size(save.name) or 0)
   end)
-  if not ok then
+  if not ok or not size then
     return done(nil, 'io_error')
   end
   if size > (save.max_bytes or 786432) then
@@ -68,6 +70,14 @@ local saved_file = function(ctx, save, headers, status, done)
   done(data, nil, headers, nil, status)
 end
 
+local host_error = function(resp)
+  local why = resp.err
+  if why == 'limit_exceeded' or why == 'out_of_memory' then
+    return 'too_large'
+  end
+  return 'network'
+end
+
 function Net.get(ctx, url, opts, cb)
   opts = opts or {}
   local headers = { ['Accept'] = Net.ACCEPT }
@@ -78,18 +88,69 @@ function Net.get(ctx, url, opts, cb)
   if auth then
     headers['Authorization'] = auth
   end
-  local settled, hops, cancelled, job = false, 0, false, nil
+  local settled, hops, cancelled, job, busies = false, 0, false, nil, 0
   local function done(body, err, resp_headers, nbytes, status)
     if settled or cancelled then
       return
     end
     settled = true
+    job = nil
     if cb then
       cb(body, err, resp_headers, nbytes, status)
     end
   end
-  local request
-  request = function(target)
+  local send
+  local function response(target, resp)
+    if settled or cancelled then
+      return
+    end
+    if not resp then
+      LOG.error('net', 'no response ' .. target)
+      return done(nil, 'network')
+    end
+    if resp.ok == false then
+      LOG.warn('net', 'failed ' .. target .. ' ' .. tostring(resp.err))
+      return done(nil, host_error(resp))
+    end
+    if resp.err then
+      LOG.warn('net', 'error ' .. target .. ' ' .. tostring(resp.err))
+      return done(nil, host_error(resp))
+    end
+    local st = tonumber(resp.status) or 0
+    local loc = st >= 300 and st < 400 and Net.header(resp.headers, 'location')
+    if loc and opts.follow ~= false then
+      LOG.debug('net', 'redirect ' .. target .. ' -> ' .. loc)
+      if hops >= Net.MAX_REDIRECTS then
+        return done(nil, 'too_many_redirects')
+      end
+      hops = hops + 1
+      local next_url = URL.resolve(target, loc)
+      if origin(next_url) ~= origin(target) then
+        headers['Authorization'] = nil
+        headers['Cookie'] = nil
+      end
+      return send(next_url)
+    end
+    if st == 401 or st == 403 then
+      LOG.warn('net', 'auth ' .. st .. ' ' .. target)
+      return done(nil, 'auth')
+    end
+    if st >= 400 then
+      LOG.warn('net', 'http ' .. st .. ' ' .. target)
+      return done(nil, 'http_' .. st)
+    end
+    if opts.save then
+      if resp.saved == false then
+        return done(nil, 'io_error')
+      end
+      return saved_file(ctx, opts.save, resp.headers, st, done)
+    end
+    done(resp.body or '', nil, resp.headers, resp.bytes, st)
+  end
+  send = function(target)
+    if settled or cancelled then
+      return
+    end
     local req = { url = target, headers = headers, timeout_ms = opts.timeout_ms or 30000 }
     if opts.method then
       req.method = opts.method
@@ -100,50 +161,41 @@ function Net.get(ctx, url, opts, cb)
     if opts.save then
       req.save = opts.save
     end
-    job = ctx.net:request(req, function(_, resp)
-      if settled or cancelled then
+    local ok, started, start_err = pcall(ctx.net.request, ctx.net, req, function(_, resp)
+      job = nil
+      response(target, resp)
+    end)
+    if not ok then
+      if settled then
+        error(started, 0)
+      end
+      LOG.warn('net', 'request error ' .. target .. ' ' .. tostring(started))
+      return done(nil, 'network')
+    end
+    if settled or cancelled then
+      return
+    end
+    if not started then
+      if start_err == 'busy' and busies < Net.MAX_BUSY then
+        busies = busies + 1
+        LOG.debug('net', 'busy, retrying ' .. target)
+        local ok_after = pcall(ctx.after, ctx, Net.BUSY_DELAY, function()
+          if not settled and not cancelled then
+            send(target)
+          end
+        end)
+        if not ok_after then
+          done(nil, 'network')
+        end
         return
       end
-      if not resp then
-        LOG.error('net', 'no response ' .. target)
-        return done(nil, 'network')
-      end
-      local st = tonumber(resp.status) or 0
-      local loc = st >= 300 and st < 400 and Net.header(resp.headers, 'location')
-      if loc and opts.follow ~= false then
-        LOG.debug('net', 'redirect ' .. target .. ' -> ' .. loc)
-        if hops >= Net.MAX_REDIRECTS then
-          return done(nil, 'too_many_redirects')
-        end
-        hops = hops + 1
-        local next_url = URL.resolve(target, loc)
-        if origin(next_url) ~= origin(target) then
-          headers['Authorization'] = nil
-          headers['Cookie'] = nil
-        end
-        return request(next_url)
-      end
-      if st == 401 or st == 403 then
-        LOG.warn('net', 'auth ' .. st .. ' ' .. target)
-        return done(nil, 'auth')
-      end
-      if st >= 400 then
-        LOG.warn('net', 'http ' .. st .. ' ' .. target)
-        return done(nil, 'http_' .. st)
-      end
-      if opts.save then
-        return saved_file(ctx, opts.save, resp.headers, st, done)
-      end
-      done(resp.body or '', nil, resp.headers, resp.bytes, st)
-    end)
-  end
-  local ok, err = pcall(request, url)
-  if not ok then
-    if settled then
-      error(err, 0)
+      LOG.warn('net', 'start failed ' .. target .. ' ' .. tostring(start_err))
+      return done(nil, 'network')
     end
-    done(nil, 'network')
+    busies = 0
+    job = started
   end
+  send(url)
   return function()
     cancelled = true
     if job and job.cancel then

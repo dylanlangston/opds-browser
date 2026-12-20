@@ -23,7 +23,9 @@ s.2.url=https://calibre.example.com/opds/
 
 - `active` is the 1-based source index. It resets to 1 on load when it is
   outside the source range.
-- `folder`, `lang`, `theme` and `log` are global settings.
+- `folder`, `lang`, `theme` and `log` are global settings. `folder` is one of
+  the writable public folders: `Downloads`, `Documents`, `Public`, `Pictures`
+  or `Music`; any other value falls back to `Downloads`.
 - Each source is `s.<n>.*`, numbered from 1 without gaps. Loading stops at the
   first missing URL. At most 64 sources are read.
 - Credentials (`s.<n>.user` / `s.<n>.pass`) are XOR-obfuscated, not

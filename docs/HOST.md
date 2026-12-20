@@ -42,11 +42,25 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   `string.format` and `pcall` are present.
 - **`ctx.files:append`, `write`, `read`, `size`, `exists`, `remove`, `list` and
   `folder` exist.** Reads are capped at 64 KB per call; larger reads return nil
-  instead of truncating.
+  instead of truncating. `write`/`append` accept up to 256 KB per call.
+  `ctx.files:folder(name)` accepts only the nine fixed public folders; the
+  writable ones are `Downloads`, `Documents`, `Public`, `Pictures` and `Music`.
+  Settings only allow those five, and an unknown saved folder falls back to
+  `Downloads`.
+- **`ctx.net:request` allows one unfinished request at a time.** It returns
+  `job, err`; while another request is in flight or a cancelled request is
+  still aborting it returns `nil, 'busy'`. The response table carries `ok`,
+  `err` (`timeout`, `io_error`, `limit_exceeded`, ...) and `saved`. A response
+  body kept in Lua is capped at 131072 bytes; saved files can be up to 8 MB.
+  `Net.get` retries busy starts with `ctx.after`, handles `ok`/`err`/`saved`,
+  and only reads a saved file when the host reports it was written.
 - **The native image decoder handles small JPEG/PNG/BMP.** It rejects WebP and
   a 1400x2100 JPEG (returns nil); Lua codecs cover those cases. Cover decoding
-  only hands files up to 64 KB to the native decoder and passes `max_w`/`max_h`
-  options; the harness models both limits.
+  hands files up to 128 KB to the native decoder and passes `max_w`/`max_h`
+  options; the harness models the option and runtime-image limits. A session
+  can hold at most 8 runtime images (524288 bytes total), so Covers keeps 7 row
+  thumbnails on the feed, retains at most 5 covers plus the book cover when a
+  book opens, and releases the fullscreen cover and old covers explicitly.
 - **Folder handles** have been verified for `exists`, `write`, `append`, `size`
   and `remove`; `read`/`list` are used only when present (redownload staging
   falls back to direct writes otherwise). Whether `ctx.files:list()` and
@@ -74,12 +88,18 @@ cover decoding:
 | Input | Work | Time |
 | --- | --- | --- |
 | 64x64 WebP | Lua VP8 decode | 0.20 s |
-| 170x255 WebP (`/cover/<id>/sm`) | Lua VP8 decode | 1.78 s |
-| 340x510 WebP (feed cover) | Lua VP8 decode | 6.4 s |
+| 170x255 WebP (`/cover/<id>/sm`) | Lua VP8 decode to BMP | 1.78 s |
+| 340x510 WebP (fullscreen cover) | Lua VP8 decode to BMP | 6.4 s |
 | 1400x2100 JPEG (`/cover/<id>/og`) | Lua JPEG parse, 1/8 scale | 10.8 s |
 
 The `/og` fallback also needs the login round-trips and a 662 KB download, so
 the app tries `/sm` WebP first and keeps the streamed `/og` path as fallback.
+Decoded thumbnails are stored as BMP in the packed cache; later feed loads and
+fullscreen opens read the cached BMP without repeating the Lua decode. Servers
+that return JPEG from `/opds/cover/<id>` (Calibre-Web Automated after PR #1721)
+skip the Lua path entirely. High-resolution fullscreen covers load in the
+background over the low-resolution preview and are cached separately with an
+`f` suffix on the CWA cover key.
 
 ## Long work and the watchdog
 

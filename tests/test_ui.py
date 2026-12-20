@@ -315,7 +315,21 @@ class Browse(unittest.TestCase):
         host.tap(cx, cy)
         self.assertNotIn('Download', host.texts())
         self.assertGreater(image_sizes(host)[0][0], w)
+        host.tap(cx, cy)
+        self.assertIn('2x', host.texts())
+        zoomed = [c for c in host.calls() if c[0] == b'image'][0]
+        self.assertGreater(int(zoomed[4][b'w']), 480)
+        before = (int(zoomed[2]), int(zoomed[3]))
+        host.fire('pointer', 'down', 240, 400)
+        host.fire('pointer', 'move', 200, 370)
+        host.fire('pointer', 'up', 200, 370, 'swipe')
+        host.draw()
+        moved = [c for c in host.calls() if c[0] == b'image'][0]
+        self.assertNotEqual((int(moved[2]), int(moved[3])), before, 'dragging pans the zoomed cover')
         host.tap(240, 400)
+        self.assertNotIn('2x', host.texts())
+        self.assertEqual(image_sizes(host)[0][0], 480)
+        host.tap(240, 10)
         self.assertIn('Download', host.texts())
         host.tap(cx, cy)
         self.assertNotIn('Download', host.texts())
@@ -429,6 +443,97 @@ class Browse(unittest.TestCase):
                and int(c[2]) > 60]
         host.tap(int(row[0][1]) + 4, int(row[0][2]) + 8)
         self.assertIn('Download', host.texts(), 'the fallback fonts keep the page alive')
+
+    def test_seven_feed_covers_stay_cached_together(self):
+        entries, routes = [], {}
+        for i in range(1, 8):
+            url = f'https://covers.example.com/{i}.jpg'
+            routes[url] = (200, jpeg(), {})
+            entries.append(
+                f'<entry><title>Covered {i}</title>'
+                '<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" '
+                f'href="{url}"/>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                f'href="https://books.example.com/{i}.epub"/></entry>')
+        routes[ROOT_URL] = (200, f'<feed><title>Seven</title>{"".join(entries)}</feed>'.encode(), {})
+        host, _ = boot(catalog(routes))
+        for i in range(1, 8):
+            self.assertIn(f'Covered {i}', host.texts())
+        shown = [c for c in host.calls() if c[0] in (b'image', 'image')]
+        self.assertEqual(len(shown), 7, 'all seven visible rows keep their covers')
+
+    def test_fullscreen_cover_upgrades_to_the_full_image(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        book_cover = [c for c in host.calls() if c[0] == b'image'][-1]
+        low = host.images[str(book_cover[1][b'key'])].size
+        host.tap(int(book_cover[2]) + int(book_cover[4][b'w']) // 2,
+                 int(book_cover[3]) + int(book_cover[4][b'h']) // 2)
+        for _ in range(10):
+            host.advance(50)
+            host.draw()
+        full = [c for c in host.calls() if c[0] == b'image'][-1]
+        high = host.images[str(full[1][b'key'])].size
+        self.assertGreater(high[0], low[0], 'fullscreen reloads the cover at screen resolution')
+        self.assertEqual(high, (300, 450))
+
+    def test_fullscreen_webp_cover_decodes_larger_and_caches_it(self):
+        feed = ('<feed><title>CWA</title><entry><title>Zoom Book</title>'
+                '<id>urn:uuid:11111111-2222-3333-4444-555555555555</id>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://calibre.example.com/opds/cover/7"/></entry></feed>').encode()
+        big = webp(340, 510)
+        small = webp(140, 140)
+
+        def cwa(url, headers, method='GET', payload=None):
+            if url == 'https://calibre.example.com/login' and method == 'GET':
+                return 200, b'<input type="hidden" name="csrf_token" value="tok">', {
+                    'set-cookie': 'session=anon; Path=/; HttpOnly'
+                }
+            if url == 'https://calibre.example.com/login' and method == 'POST':
+                return 302, b'', {'set-cookie': 'remember_token=r1; Path=/; HttpOnly'}
+            if url == 'https://calibre.example.com/cover/7/sm':
+                return 200, small, {'content-type': 'image/webp'}
+            if url == 'https://calibre.example.com/opds/cover/7':
+                return 200, big, {'content-type': 'image/webp'}
+            return 404, b'no', {}
+
+        def library(url, headers, method='GET', payload=None):
+            return 200, feed, {'set-cookie': 'session=auth; Path=/; HttpOnly'}
+
+        routes = {
+            'https://calibre.example.com/opds/cover/7': cwa,
+            'https://calibre.example.com/cover/7/sm': cwa,
+            'https://calibre.example.com/login': cwa,
+            CALIBRE_URL: library,
+        }
+        host, work = boot(catalog(routes), settings=settings_text(CALIBRE_URL, 'u', 'p'))
+        row = [c for c in host.calls() if c[0] == b'text' and c[3] == b'Zoom Book'][0]
+        host.tap(int(row[1]) + 4, int(row[2]) + 8)
+        book_cover = [c for c in host.calls() if c[0] == b'image'][-1]
+        host.tap(int(book_cover[2]) + int(book_cover[4][b'w']) // 2,
+                 int(book_cover[3]) + int(book_cover[4][b'h']) // 2)
+        for _ in range(80):
+            if any(host.images[str(c[1][b'key'])].size == (340, 510)
+                   for c in host.calls() if c[0] == b'image'):
+                break
+            host.advance(100)
+            host.draw()
+        full = [c for c in host.calls() if c[0] == b'image'][-1]
+        self.assertEqual(host.images[str(full[1][b'key'])].size, (340, 510))
+        index = work / 'app' / 'cpack.idx'
+        self.assertTrue(index.exists() and '759018_7f ' in index.read_text(),
+                        'the higher-resolution cover is cached')
 
     def test_book_list_shows_cover_thumbnails(self):
         list_feed = b'''<feed><title>Library</title>
@@ -703,6 +808,22 @@ class Browse(unittest.TestCase):
         self.assertIn('Go Ask Alice', texts)
         self.assertTrue(any('alice' in t for t in texts), 'the query stays visible')
         self.assertIn('image', kinds(host))
+
+    def test_back_from_search_clears_the_feed_search_bar(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, OSD, {}),
+            SEARCH_URL: (200, SEARCH_FEED, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        self.assertIn('alice', host.texts())
+        host.key('back')
+        texts = host.texts()
+        self.assertIn('Book, author, subject…', texts)
+        self.assertNotIn('alice', texts, 'the feed search bar clears when leaving search')
 
     def test_search_results_navigate_and_come_back(self):
         search_feed = b'''<feed xmlns="http://www.w3.org/2005/Atom"><title>Search: alice</title>
@@ -1743,6 +1864,8 @@ class Browse(unittest.TestCase):
         again = Host(ROOT, work, net=catalog(again_routes, again_log))
         tap_first_source(again)
         self.assertEqual(kinds(again).count('image'), 1)
+        covers = [u for u, _ in again_log if u == 'https://calibre.example.com/opds/cover/7']
+        self.assertEqual(len(covers), 0, 'a cached cover loads from disk without the network')
         again.tap_label('Settings')
         again.tap_label('Diagnostics')
         again.tap_label('Cover cache')
@@ -1752,7 +1875,7 @@ class Browse(unittest.TestCase):
         again.key('back')
         again.tap_label('Session Book')
         covers = [u for u, _ in again_log if u == 'https://calibre.example.com/opds/cover/7']
-        self.assertEqual(len(covers), 2, 'a cleared cache is fetched again')
+        self.assertEqual(len(covers), 1, 'a cleared cache is fetched again')
 
     def test_credentials_stay_on_the_source_host(self):
         feed = ('<feed><title>Lib</title><entry><title>Far Cover</title>'
@@ -1773,6 +1896,28 @@ class Browse(unittest.TestCase):
         for headers in seen:
             self.assertNotIn('Authorization', headers)
             self.assertFalse(headers.get('Cookie'))
+
+    def test_a_jpeg_opds_cover_decodes_natively_without_web_login(self):
+        feed = ('<feed><title>CWA</title><entry><title>Jpeg Cover</title>'
+                '<id>urn:uuid:11111111-2222-3333-4444-555555555555</id>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://calibre.example.com/opds/cover/7"/></entry></feed>').encode()
+        seen = []
+
+        def library(url, headers, method='GET', payload=None):
+            seen.append(url)
+            if url.endswith('/opds/cover/7'):
+                return 200, jpeg(140, 200), {'content-type': 'image/jpeg'}
+            if url == CALIBRE_URL:
+                return 200, feed, {}
+            return 404, b'no', {}
+
+        host, _ = boot(catalog({CALIBRE_URL: library}), settings=settings_text(CALIBRE_URL))
+        self.assertIn('Jpeg Cover', host.texts())
+        self.assertEqual(kinds(host).count('image'), 1)
+        self.assertFalse(any('/login' in u or u.endswith('/sm') for u in seen), seen)
 
     def test_a_big_webp_cover_prefers_the_small_variant(self):
         feed = ('<feed><title>CWA</title><entry><title>Small Book</title>'
@@ -1947,6 +2092,44 @@ class Browse(unittest.TestCase):
         host.tap_label('Theme')
         fills = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']]
         self.assertTrue(any(int(c[3]) >= host.width for c in fills), 'the frame is inverted')
+
+    def test_a_busy_transport_retries_and_finishes_the_download(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.net_busy = 2
+        host.tap_label('Download')
+        host.advance(1000)
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].read_bytes(), payload)
+        self.assertTrue(any('Saved' in t for t in host.texts()))
+
+    def test_an_unknown_saved_folder_falls_back_to_downloads(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes), settings=settings_text(ROOT_URL, folder='Books'))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
 
     def test_changing_the_save_folder_applies_to_the_next_download(self):
         payload = b'PK\x03\x04' + b'epub data ' * 200

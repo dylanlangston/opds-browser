@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ORDER = [
     'log', 'guard', 'xml_scan', 'xml', 'async', 'stream', 'async_seq', 'image/source', 'image/chars',
-    'image/checksum', 'image', 'image/bmp',
+    'image/checksum', 'image', 'image/bmp', 'image/bmp_write',
     'image/jpeg/meta',
     'image/jpeg/bits', 'image/jpeg/scan', 'image/jpeg', 'image/png',
     'image/gif/lzw', 'image/gif/blocks', 'image/gif/rows', 'image/gif/walk', 'image/gif', 'image/webp',
@@ -19,7 +19,7 @@ ORDER = [
     'viewmodels/state', 'viewmodels/anim', 'net', 'viewmodels/host', 'packstore',
     'ui/text', 'ui/placeholder', 'ui/widgets', 'ui/header', 'ui/feedback', 'ui/canvas', 'ui', 'ui/alert',
     'viewmodels/nav', 'viewmodels/pulse', 'viewmodels/session',
-    'viewmodels/covercache', 'viewmodels/webcover', 'viewmodels/covers', 'viewmodels/download',
+    'viewmodels/covercache', 'viewmodels/webcover', 'viewmodels/coverfull', 'viewmodels/covers', 'viewmodels/download',
     'viewmodels/catalog', 'viewmodels/search', 'viewmodels/preferences', 'viewmodels/marquee',
     'views/row', 'views/bookframe', 'views/bookcover', 'views/home', 'views/feed', 'views/book', 'views/search', 'views/settings',
     'views/source', 'views/diag', 'views/status',

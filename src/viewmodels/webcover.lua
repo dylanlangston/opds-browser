@@ -10,6 +10,7 @@ local PNG = dofile('src/image/png.lua')
 local Codec = dofile('src/image/codec.lua')
 local Stream = dofile('src/stream.lua')
 local Async = dofile('src/async.lua')
+local BMPWrite = dofile('src/image/bmp_write.lua')
 local LOG = dofile('src/log.lua')
 
 local Webcover = {}
@@ -18,14 +19,63 @@ Webcover.MAX_RAW_BYTES = 262144
 Webcover.SM_PIXELS = 50000
 
 local counter = 0
+local small_origins = {}
 
-Webcover.fetch = function(cover_url)
+local split = function(cover_url)
   local base = Session.origin(cover_url)
   local id = tostring(cover_url):match('/cover/(%d+)')
   if not base or not id or base ~= Session.origin(H.source().url) then
     return nil
   end
-  local key = Covercache.key(base, id)
+  return base, id, Covercache.key(base, id)
+end
+
+Webcover.key = function(cover_url)
+  local _, _, key = split(cover_url)
+  return key
+end
+
+Webcover.cached = function(cover_url)
+  local key = Webcover.key(cover_url)
+  if not key then
+    return nil
+  end
+  return Covercache.load(key)
+end
+
+Webcover.mark_small = function(cover_url)
+  local base = split(cover_url)
+  if base then
+    small_origins[base] = true
+  end
+end
+
+Webcover.prefer_small = function(cover_url)
+  local base = split(cover_url)
+  return base ~= nil and small_origins[base] == true
+end
+
+local decode_bmp = function(data, max_pixels)
+  local job = Codec.open(data, { max_pixels = max_pixels })
+  if not job then
+    return nil
+  end
+  local rows = {}
+  local ok = job:run(function(row, y)
+    rows[y + 1] = row
+    return true
+  end)
+  if not ok then
+    return nil
+  end
+  return BMPWrite.gray(job.width, job.height, rows)
+end
+
+Webcover.fetch = function(cover_url)
+  local base, id, key = split(cover_url)
+  if not base then
+    return nil
+  end
   local cached = Covercache.load(key)
   if cached then
     LOG.debug('webcover', 'cache hit #' .. id)
@@ -65,14 +115,14 @@ Webcover.fetch = function(cover_url)
     ['Cookie'] = cookie,
   }, { to = 'files', name = sm_tmp, max_bytes = 524288, keep = true })
   if not sm_err and Stream.bytes(S.ctx, sm_tmp):size() > 0 then
-    local ok, png = pcall(Codec.png_bytes, Stream.bytes(S.ctx, sm_tmp), { max_pixels = Webcover.SM_PIXELS })
-    if ok and png then
+    local ok, bmp = pcall(decode_bmp, Stream.bytes(S.ctx, sm_tmp), Webcover.SM_PIXELS)
+    if ok and bmp and not Async.cancelled() then
       cleanup()
       settled = true
-      LOG.info('webcover', 'small webp #' .. id .. ' ' .. #png .. ' bytes')
-      Covercache.save(key, png)
+      LOG.info('webcover', 'small webp #' .. id .. ' ' .. #bmp .. ' bytes')
+      Covercache.save(key, bmp)
       pcall(LOG.flush)
-      return png
+      return bmp
     end
   end
   pcall(function()

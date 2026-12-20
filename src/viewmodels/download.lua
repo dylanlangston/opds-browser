@@ -7,7 +7,7 @@ local LOG = dofile('src/log.lua')
 local ALERT = dofile('src/ui/alert.lua')
 
 local PART = 131072
-local MAX_PARTS = 400
+local MAX_PARTS = 2000
 
 local Download = {}
 
@@ -121,6 +121,11 @@ local target_name = function(book)
   return file_stem(book.title, MAX_NAME - #ext) .. ext
 end
 local active_cancel = nil
+local extend_budget = function()
+  pcall(function()
+    S.ctx.budget:extend()
+  end)
+end
 
 Download.cancel = function()
   if active_cancel then
@@ -142,6 +147,7 @@ Download.start = function()
     return S.ctx.files:folder(S.settings.folder)
   end)
   if not ok or not folder then
+    LOG.warn('download', 'folder ' .. tostring(S.settings.folder) .. ' unavailable: ' .. tostring(folder))
     H.toast(H.T('book.failed'))
     H.invalidate()
     return
@@ -225,7 +231,7 @@ Download.start = function()
         end)
       end
       if err then
-        LOG.error('download', 'failed ' .. name)
+        LOG.error('download', 'failed ' .. name .. ' ' .. tostring(err))
         S.download.status = 'error'
         H.toast(H.T('book.failed'))
         if target == name then
@@ -272,6 +278,7 @@ Download.start = function()
         if cancelled then
           return
         end
+        extend_budget()
         local ext = file_extension(book)
         local html_book = tostring(book.type or ''):lower():find('html', 1, true) ~= nil
         local fine, saved = pcall(function()
@@ -319,8 +326,14 @@ Download.start = function()
           elseif cr and first ~= offset then
             return nil
           end
-          local wrote = offset == 0 and folder:write(target, body) or folder:append(target, body)
+          local wrote, werr
+          if offset == 0 then
+            wrote, werr = folder:write(target, body)
+          else
+            wrote, werr = folder:append(target, body)
+          end
           if not wrote then
+            LOG.warn('download', 'write failed ' .. tostring(werr))
             return nil
           end
           total = tonumber(total)

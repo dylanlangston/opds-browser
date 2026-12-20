@@ -21,6 +21,7 @@ local ALERT = dofile('src/ui/alert.lua')
 local STATUS = dofile('src/views/status.lua')
 local COVERCACHE = dofile('src/viewmodels/covercache.lua')
 local COVERS = dofile('src/viewmodels/covers.lua')
+local COVERFULL = dofile('src/viewmodels/coverfull.lua')
 local DOWNLOAD = dofile('src/viewmodels/download.lua')
 local MARQUEE = dofile('src/viewmodels/marquee.lua')
 
@@ -133,7 +134,26 @@ local input = function(ctx, ev)
     return
   end
   if ev.phase == 'down' then
-    S.press = { x = x, y = y }
+    S.press = { x = x, y = y, last_x = x, last_y = y }
+    return
+  end
+  if ev.phase == 'cancel' then
+    S.press = nil
+    return
+  end
+  if ev.phase == 'move' then
+    local press = S.press
+    if press and S.cover_full and (S.cover_zoom or 1) > 1 then
+      local region = UI.hit(S.hits, press.x, press.y, 'pan')
+      if region and region.pan then
+        local dx, dy = x - (press.last_x or press.x), y - (press.last_y or press.y)
+        if dx ~= 0 or dy ~= 0 then
+          press.panned = true
+          press.last_x, press.last_y = x, y
+          region.pan(dx, dy)
+        end
+      end
+    end
     return
   end
   if ev.phase ~= 'up' then
@@ -143,10 +163,20 @@ local input = function(ctx, ev)
   S.press = nil
   local dy = press and (y - press.y) or 0
   local dx = press and (x - press.x) or 0
+  if press and press.panned then
+    return
+  end
   if press and math.abs(dy) >= 36 and math.abs(dy) > math.abs(dx) then
     local dragged = UI.hit(S.hits, press.x, press.y, 'scroll')
     if dragged and dragged.scroll then
       dragged.scroll(-dy)
+      return
+    end
+  end
+  if press and S.cover_full and (S.cover_zoom or 1) > 1 and (math.abs(dx) >= 36 or math.abs(dy) >= 36) then
+    local panned = UI.hit(S.hits, press.x, press.y, 'pan')
+    if panned and panned.pan then
+      panned.pan(dx, dy)
       return
     end
   end
@@ -162,7 +192,7 @@ local input = function(ctx, ev)
   if ev.gesture == 'long' and region.long then
     region.long()
   elseif region.action then
-    region.action()
+    region.action(x, y)
   end
 end
 
@@ -178,6 +208,7 @@ function on_leave()
   LOG.info('app', 'leaving')
   CATALOG.cancel()
   DOWNLOAD.cancel()
+  COVERFULL.release()
   COVERS.cancel()
   MARQUEE.stop()
   S.anim = nil

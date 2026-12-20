@@ -94,6 +94,81 @@ local ok9 = pcall(function()
 end)
 eq(ok9, false, 'callback errors propagate')
 
+local retry_timers, retry_seen = {}, 0
+local retry_ctx = {
+  after = function(_, ms, fn)
+    retry_timers[#retry_timers + 1] = { ms = ms, fn = fn }
+  end,
+  net = {
+    request = function(self, opts, fn)
+      retry_seen = retry_seen + 1
+      if retry_seen <= 2 then
+        return nil, 'busy'
+      end
+      fn(retry_ctx, { ok = true, status = 200, body = 'ready', headers = {}, bytes = 5 })
+      return { cancel = function() end }
+    end,
+  },
+}
+local retry_body, retry_err
+Net.get(retry_ctx, 'https://x.org/', {}, function(b, e)
+  retry_body, retry_err = b, e
+end)
+eq(retry_body, nil, 'busy schedules a retry instead of failing')
+eq(#retry_timers, 1, 'one retry is scheduled')
+while #retry_timers > 0 do
+  local t = table.remove(retry_timers, 1)
+  check(t.ms > 0, 'retry delay is positive')
+  t.fn()
+end
+eq(retry_body, 'ready', 'a busy transport recovers')
+eq(retry_err, nil, 'no error after retrying')
+eq(retry_seen, 3, 'two busy answers then success')
+
+local failed_err
+local fail_ctx = host({ ok = false, err = 'timeout', status = nil, headers = {} })
+Net.get(fail_ctx, 'https://x.org/', {}, function(_, e)
+  failed_err = e
+end)
+eq(failed_err, 'network', 'a failed transport response reports network')
+
+local limit_err
+local limit_ctx = host({ ok = true, err = 'limit_exceeded', status = 200, body = 'x', headers = {} })
+Net.get(limit_ctx, 'https://x.org/', {}, function(_, e)
+  limit_err = e
+end)
+eq(limit_err, 'too_large', 'a truncated body reports too_large')
+
+local save_ctx = {
+  files = {
+    size = function()
+      return 4
+    end,
+    read = function(_, _, at, len)
+      return ('data'):sub(at + 1, at + len)
+    end,
+    remove = function() end,
+  },
+  net = {
+    request = function(self, opts, fn)
+      fn(save_ctx, {
+        ok = true,
+        status = 200,
+        headers = {},
+        bytes = 4,
+        saved = false,
+        err = nil,
+      })
+      return { cancel = function() end }
+    end,
+  },
+}
+local save_err
+Net.get(save_ctx, 'https://x.org/', { save = { to = 'files', name = 'x' } }, function(_, e)
+  save_err = e
+end)
+eq(save_err, 'io_error', 'an unsaved response is not read from a stale file')
+
 local content = string.rep('ab', 100000)
 local reads = {}
 local ctx13 = host({ status = 200, headers = {} })

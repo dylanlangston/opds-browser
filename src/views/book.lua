@@ -5,6 +5,7 @@ local MODELS = dofile('src/models.lua')
 local DOWNLOAD = dofile('src/viewmodels/download.lua')
 local CATALOG = dofile('src/viewmodels/catalog.lua')
 local BOOKCOVER = dofile('src/views/bookcover.lua')
+local COVERFULL = dofile('src/viewmodels/coverfull.lua')
 
 local T = H.T
 local View = {}
@@ -18,14 +19,55 @@ local add_hits = function(hits)
   end
 end
 
+local clamp_center = function()
+  local fw, fh = S.cover_fw, S.cover_fh
+  if not fw or fw <= 0 then
+    return
+  end
+  local zoom = S.cover_zoom or 1
+  local dw, dh = fw * zoom, fh * zoom
+  local cx, cy = S.cover_cx or 0.5, S.cover_cy or 0.5
+  local minx = dw > S.w and S.w / (2 * dw) or 0.5
+  local maxx = dw > S.w and 1 - S.w / (2 * dw) or 0.5
+  local miny = dh > S.h and S.h / (2 * dh) or 0.5
+  local maxy = dh > S.h and 1 - S.h / (2 * dh) or 0.5
+  S.cover_cx = math.max(minx, math.min(maxx, cx))
+  S.cover_cy = math.max(miny, math.min(maxy, cy))
+end
+
+local close_full = function()
+  S.cover_full = nil
+  S.cover_zoom, S.cover_cx, S.cover_cy = 1, 0.5, 0.5
+  H.invalidate()
+end
+
 View.draw = function(g)
   local f = S.fonts
   local b = S.book
-  local cover = b.cover ~= '' and S.covers[b.cover]
-  if S.cover_full and cover then
-    local scale = math.min(S.w / cover.width, S.h / cover.height)
-    local fw, fh = math.floor(cover.width * scale), math.floor(cover.height * scale)
-    g:image(cover, math.floor((S.w - fw) / 2), math.floor((S.h - fh) / 2), { w = fw, h = fh })
+  local cover = b.cover ~= '' and S.covers[b.cover] or nil
+  local page_cover = S.cover_hires or cover
+  if S.cover_full and page_cover then
+    local zoom = S.cover_zoom or 1
+    local scale = math.min(S.w / page_cover.width, S.h / page_cover.height)
+    local fw, fh = math.floor(page_cover.width * scale), math.floor(page_cover.height * scale)
+    S.cover_fw, S.cover_fh = fw, fh
+    local x0, y0 = math.floor((S.w - fw) / 2), math.floor((S.h - fh) / 2)
+    local dx, dy, dw, dh = x0, y0, fw, fh
+    if zoom > 1 then
+      clamp_center()
+      dw, dh = math.floor(fw * zoom), math.floor(fh * zoom)
+      dx = math.floor(S.w / 2 - (S.cover_cx or 0.5) * dw)
+      dy = math.floor(S.h / 2 - (S.cover_cy or 0.5) * dh)
+    end
+    S.cover_dw, S.cover_dh = dw, dh
+    g:image(page_cover, dx, dy, { w = dw, h = dh })
+    if S.cover_hires_loading and not S.cover_hires then
+      local label = T('nav.loading')
+      UI.text(g, f.small, math.floor((S.w - UI.width(f.small, label)) / 2), S.h - 30, label, false, true)
+    elseif zoom > 1 then
+      local label = tostring(zoom) .. 'x'
+      UI.text(g, f.small, S.w - M - UI.width(f.small, label), S.h - 30, label, false, true)
+    end
     local bx = S.rtl and (S.w - M - 40) or M
     UI.back_button(g, bx, UI.TOP, S.rtl)
     S.hits[#S.hits + 1] = { x = bx, y = UI.TOP, w = 40, h = 40, action = CATALOG.back }
@@ -34,8 +76,32 @@ View.draw = function(g)
       y = 0,
       w = S.w,
       h = S.h,
-      action = function()
-        S.cover_full = nil
+      pan = function(dx_pan, dy_pan)
+        if (S.cover_zoom or 1) <= 1 then
+          return
+        end
+        S.cover_cx = (S.cover_cx or 0.5) - dx_pan / (S.cover_dw or 1)
+        S.cover_cy = (S.cover_cy or 0.5) - dy_pan / (S.cover_dh or 1)
+        clamp_center()
+        H.invalidate()
+      end,
+      action = function(tap_x, tap_y)
+        local z = S.cover_zoom or 1
+        if z > 1 then
+          S.cover_zoom, S.cover_cx, S.cover_cy = 1, 0.5, 0.5
+          H.invalidate()
+          return
+        end
+        local tx, ty = tap_x or 0, tap_y or 0
+        if tx >= x0 and tx < x0 + fw and ty >= y0 and ty < y0 + fh then
+          S.cover_zoom = 2
+          S.cover_cx = (tx - x0) / fw
+          S.cover_cy = (ty - y0) / fh
+          S.cover_fw, S.cover_fh = fw, fh
+          clamp_center()
+        else
+          close_full()
+        end
         H.invalidate()
       end,
     }
@@ -74,16 +140,18 @@ View.draw = function(g)
   if book then
     if y + book.height > top then
       local _, rect =
-        BOOKCOVER.draw(g, cover, math.floor((S.w - book.width) / 2), y, book, b.title, b.author, S.rtl)
-      if rect and cover then
+        BOOKCOVER.draw(g, page_cover, math.floor((S.w - book.width) / 2), y, book, b.title, b.author, S.rtl)
+      if rect and page_cover then
         S.hits[#S.hits + 1] = {
           x = rect.x,
           y = rect.y,
           w = rect.w,
           h = rect.h,
           action = function()
-            if cover then
+            if page_cover then
               S.cover_full = true
+              S.cover_zoom, S.cover_cx, S.cover_cy = 1, 0.5, 0.5
+              COVERFULL.load(b.cover)
               H.invalidate()
             end
           end,

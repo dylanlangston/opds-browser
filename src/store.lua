@@ -10,14 +10,14 @@ local DEFAULT_URL = 'https://www.gutenberg.org/ebooks.opds/'
 Store.VERSION = 2
 Store.MAX_SOURCES = 64
 
+Store.FOLDERS = { 'Downloads', 'Documents', 'Public', 'Pictures', 'Music' }
 Store.valid_folder = function(value)
-  if type(value) ~= 'string' or value == '' or value == '.' or value == '..' or #value > 64 then
-    return false
+  for _, name in ipairs(Store.FOLDERS) do
+    if value == name then
+      return true
+    end
   end
-  if value:find('/', 1, true) or value:find(string.char(92), 1, true) then
-    return false
-  end
-  return value:find(string.char(0), 1, true) == nil
+  return false
 end
 
 local MIGRATIONS = {}

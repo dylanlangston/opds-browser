@@ -116,6 +116,7 @@ Covercache.sweep = function()
         or n:match('^o%d+%.tmp$')
         or n:match('^s%d+%.tmp$')
         or n:match('^k%d+%.tmp$')
+        or n:match('^h%d+%.tmp$')
       )
     then
       pcall(function()

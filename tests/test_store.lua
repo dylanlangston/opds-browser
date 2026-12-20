@@ -83,10 +83,16 @@ eq(upgraded.version, Store.VERSION, 'saving rewrites the current version')
 eq(upgraded.sources[1].user, 'bob', 'v1 credentials survive the upgrade')
 
 check(Store.valid_folder('Downloads'), 'a plain folder name is valid')
+check(Store.valid_folder('Documents'), 'other writable public folders are valid')
+check(not Store.valid_folder('Books'), 'arbitrary folders are rejected')
+check(not Store.valid_folder('Pushed Books'), 'read-only public folders are rejected')
 check(not Store.valid_folder(''), 'empty folder rejected')
 check(not Store.valid_folder('..'), 'parent folder rejected')
 check(not Store.valid_folder('a/b'), 'slash rejected')
 check(not Store.valid_folder('a\\b'), 'backslash rejected')
+
+files['settings.txt'] = 'v=2\nfolder=Books\ns.1.url=https://x.example/opds/\n'
+eq(Store.load(ctx).folder, 'Downloads', 'an unknown folder falls back to Downloads')
 
 files['settings.txt'] = 'v=-1e999\nfolder=../x\ns.1.url=https://x.example/opds/\n'
 local weird = Store.load(ctx)
