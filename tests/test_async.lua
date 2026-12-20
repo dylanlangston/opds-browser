@@ -203,3 +203,21 @@ Async.cancel(ct2)
 tick(2)
 check(cleaned, 'on_cancel cleanups run when a task is cancelled')
 check(ct2.done and ct2.cancelled, 'the cancelled task is finished')
+
+local spawn_outer = false
+local spawn_value = nil
+Async.spawn(function()
+  Async.spawn(function() end)
+  spawn_outer = true
+  spawn_value = Async.await(function(resolve)
+    clock:after(5, function()
+      resolve('resumed')
+    end)
+    return nil
+  end)
+end)
+tick(1)
+check(spawn_outer, 'outer task continues after spawning an inner task')
+eq(spawn_value, nil, 'outer task still suspends on await after an inner spawn')
+tick(6)
+eq(spawn_value, 'resumed', 'outer task resumes from await after an inner spawn')

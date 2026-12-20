@@ -106,6 +106,7 @@ end
 
 local resume
 resume = function(task)
+  local prev_current = current
   current = task
   task.steps = 0
   task.deadline = now() + (task.slice_ms or Async.SLICE_MS)
