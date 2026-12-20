@@ -1,0 +1,45 @@
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog">
+<title>My Library</title>
+<entry>
+  <title>Alice's Adventures in Wonderland</title>
+  <author><name>Lewis Carroll</name></author>
+  <content type="text">A girl falls down a rabbit hole into a nonsense world.</content>
+  <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/11.epub3.images"/>
+</entry>
+<entry>
+  <title>Frankenstein; Or, The Modern Prometheus</title>
+  <author><name>Mary Wollstonecraft Shelley</name></author>
+  <content type="text">A young scientist creates life and cannot undo it.</content>
+  <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/84.epub3.images"/>
+</entry>
+<entry>
+  <title>Pride and Prejudice</title>
+  <author><name>Jane Austen</name></author>
+  <content type="text">Elizabeth Bennet and Mr Darcy, in a comedy of manners.</content>
+  <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/1342.epub3.images"/>
+</entry>
+<entry>
+  <title>Moby Dick; Or, The Whale</title>
+  <author><name>Herman Melville</name></author>
+  <content type="text">Captain Ahab hunts the white whale.</content>
+  <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://www.gutenberg.org/cache/epub/2701/pg2701.cover.medium.jpg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/2701.epub3.images"/>
+</entry>
+<entry>
+  <title>The Adventures of Sherlock Holmes</title>
+  <author><name>Arthur Conan Doyle</name></author>
+  <content type="text">Twelve cases of the consulting detective.</content>
+  <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://www.gutenberg.org/cache/epub/1661/pg1661.cover.medium.jpg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/1661.epub3.images"/>
+</entry>
+<entry>
+  <title>A Tale of Two Cities</title>
+  <author><name>Charles Dickens</name></author>
+  <content type="text">London and Paris in the French Revolution.</content>
+  <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://www.gutenberg.org/cache/epub/98/pg98.cover.medium.jpg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/98.epub3.images"/>
+</entry>
+</feed>

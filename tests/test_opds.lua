@@ -1,0 +1,201 @@
+local OPDS = dofile('src/opds.lua')
+
+local function fixture(name)
+  local f = assert(io.open('fixtures/' .. name, 'rb'))
+  local s = f:read('a')
+  f:close()
+  return s
+end
+
+local root = assert(OPDS.parse(fixture('gutenberg_root.opds'), 'https://www.gutenberg.org/ebooks.opds/'))
+check(root.title and root.title:find('Project Gutenberg') ~= nil, 'root title')
+check(#root.entries > 0, 'root entries')
+check(root.search ~= nil, 'root search link kept')
+for _, e in ipairs(root.entries) do
+  check(e.title ~= nil and e.title ~= '', 'entry has a title')
+end
+local saw_data_thumb = false
+for _, e in ipairs(root.entries) do
+  if e.cover == nil then
+    saw_data_thumb = true
+  end
+  if e.cover then
+    check(e.cover:match('^https?://') ~= nil, 'cover is http')
+  end
+end
+check(saw_data_thumb, 'data: thumbnails ignored')
+
+local b = assert(OPDS.parse(fixture('gutenberg_book.opds'), 'https://www.gutenberg.org/ebooks/11.opds'))
+local book = b.entries[1]
+eq(book.title, "Alice's Adventures in Wonderland", 'book title')
+eq(book.author, 'Carroll, Lewis', 'book author')
+check(#book.acquisitions > 0, 'book has acquisition links')
+check(book.acquisitions[1].href:match('^https://www%.gutenberg%.org/') ~= nil, 'acquisition resolved')
+check(book.acquisitions[1].type ~= nil, 'acquisition type')
+check(book.summary ~= '', 'xhtml description captured')
+check(book.summary:find('Alice', 1, true) ~= nil, 'description text kept')
+check(book.cover ~= nil and book.cover:match('%.jpg$') ~= nil, 'book cover jpeg')
+eq(book.navigation, nil, 'a book is not navigation')
+
+local syn = [[<feed xmlns="http://www.w3.org/2005/Atom"><title>S</title>
+  <link rel="next" href="?page=2"/>
+  <link rel="search" type="application/atom+xml" href="/opds/search?q={searchTerms}"/>
+  <entry><title>Book &amp; One</title><content type="text">A blurb</content>
+    <author><name>Ann Author</name></author>
+    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="books/1.epub"/>
+    <link rel="http://opds-spec.org/image" type="image/jpeg" href="covers/1.jpg"/>
+    <link rel="http://opds-spec.org/image/thumbnail" type="image/png" href="data:image/png;base64,xx"/>
+  </entry>
+  <entry><title>Shelf</title><link rel="subsection" href="/opds/shelf"/></entry>
+</feed>]]
+local s = assert(OPDS.parse(syn, 'https://x.org/opds/'))
+eq(s.next, 'https://x.org/opds/?page=2', 'next resolved')
+eq(s.entries[1].title, 'Book & One', 'entity in title')
+eq(s.entries[1].author, 'Ann Author', 'author')
+eq(s.entries[1].summary, 'A blurb', 'summary')
+eq(s.entries[1].acquisitions[1].href, 'https://x.org/opds/books/1.epub', 'relative acquisition')
+eq(s.entries[1].cover, 'https://x.org/opds/covers/1.jpg', 'data: thumbnail ignored, image used')
+eq(s.entries[2].navigation, 'https://x.org/opds/shelf', 'navigation entry')
+eq(OPDS.search_url(s, 'a b&c'), 'https://x.org/opds/search?q=a%20b%26c', 'search template filled')
+
+local nohref = assert(OPDS.parse(
+  [[<feed><title>X</title><entry><title>T</title>
+  <link rel="http://opds-spec.org/image" type="image/jpeg"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip"/>
+  </entry></feed>]],
+  'https://x.org/'
+))
+eq(nohref.entries[1].cover, nil, 'image link without href ignored')
+eq(#nohref.entries[1].acquisitions, 0, 'links without href are dropped')
+
+local tmpl = OPDS.parse_search_description(
+  [[<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><Url type="application/atom+xml" template="https://x.org/search?q={searchTerms}&amp;lang=en"/></OpenSearchDescription>]]
+)
+eq(tmpl, 'https://x.org/search?q={searchTerms}&lang=en', 'opensearch template')
+
+eq(OPDS.resolve('https://a.org/x/y', '../z'), 'https://a.org/z', 'resolve ..')
+eq(OPDS.resolve('https://a.org/x/y', '/r'), 'https://a.org/r', 'resolve absolute path')
+eq(OPDS.resolve('https://a.org/x/', 'https://b.org/q'), 'https://b.org/q', 'resolve absolute url')
+eq(OPDS.resolve('https://a.org/x/', 'sub/q?x=1'), 'https://a.org/x/sub/q?x=1', 'resolve relative')
+eq(
+  OPDS.resolve('https://a.org/x/catalog.opds', '?page=2'),
+  'https://a.org/x/catalog.opds?page=2',
+  'query-only keeps the path'
+)
+eq(
+  OPDS.resolve('https://a.org/x/catalog.opds?q=1#f', '#top'),
+  'https://a.org/x/catalog.opds?q=1#top',
+  'fragment-only keeps path and query'
+)
+eq(
+  OPDS.resolve('https://a.org/x/catalog.opds?q=1', '?page=2'),
+  'https://a.org/x/catalog.opds?page=2',
+  'query-only replaces the query'
+)
+eq(OPDS.resolve('https://a.org', '?page=2'), 'https://a.org?page=2', 'host-only base with a query')
+eq(OPDS.resolve('https://a.org', 'sub'), 'https://a.org/sub', 'host-only base with a relative path')
+eq(OPDS.resolve('https://a.org?x=1', '#top'), 'https://a.org?x=1#top', 'host-only base with a fragment')
+
+local empty = assert(OPDS.parse('<feed><title>Empty</title></feed>', 'https://x.org/'))
+eq(#empty.entries, 0, 'empty feed')
+
+local not_feed = OPDS.parse('<html><body>Please log in</body></html>', 'https://x.org/')
+eq(not_feed, nil, 'a non-OPDS xml document is refused')
+
+eq(
+  OPDS.parse_search_description(string.rep('x', OPDS.MAX_SEARCH_BYTES + 1)),
+  nil,
+  'an oversized search description is refused'
+)
+
+local many = { '<feed><title>Many</title>' }
+for i = 1, 100 do
+  many[#many + 1] = '<entry><title>Book '
+    .. i
+    .. '</title><link rel="http://opds-spec.org/acquisition" href="https://x.org/'
+    .. i
+    .. '.epub"/></entry>'
+end
+many[#many + 1] = '</feed>'
+local capped = assert(OPDS.parse(table.concat(many), 'https://x.org/'))
+eq(#capped.entries, OPDS.MAX_ENTRIES, 'a huge page is capped to keep the heap small')
+eq(capped.entries[1].title, 'Book 1', 'the first entries are kept')
+
+local PAGES = dofile('src/opds/pages.lua')
+
+local function file_backend(text, cap)
+  return {
+    size = function()
+      return #text
+    end,
+    read = function(self, name, offset, len)
+      offset = offset or 0
+      len = math.min(len or 65536, cap or 65536)
+      return text:sub(offset + 1, offset + len)
+    end,
+    remove = function() end,
+  }
+end
+
+local huge = {
+  '<feed xmlns="http://www.w3.org/2005/Atom"><title>Big</title><link rel="next" href="/big?page=2"/>',
+}
+for i = 1, 100 do
+  huge[#huge + 1] = '<entry><title>Book '
+    .. i
+    .. '</title><link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://x.org/'
+    .. i
+    .. '.epub"/></entry>'
+end
+huge[#huge + 1] = '</feed>'
+local huge_text = table.concat(huge)
+
+local pf = assert(PAGES.open(file_backend(huge_text, 13), 'f.tmp', 'https://x.org/opds/', 7))
+eq(#pf.entries, 7, 'only the first page is materialized')
+eq(pf.entries[1].title, 'Book 1', 'first entry of the page')
+eq(pf.title, 'Big', 'header metadata kept')
+eq(pf.next, 'https://x.org/big?page=2', 'server next link kept')
+check(#pf.pages > 1, 'further pages recorded')
+eq(pf.page_next, 2, 'page 2 offered')
+eq(pf.page_prev, nil, 'no previous page on the first page')
+
+local p2 = assert(PAGES.page(file_backend(huge_text, 13), pf, 2, 7))
+eq(p2[1].title, 'Book 8', 'page 2 starts after seven entries')
+local last = #pf.pages
+local tail = assert(PAGES.page(file_backend(huge_text, 13), pf, last, 7))
+eq(tail[#tail].title, 'Book 100', 'the last entry is reachable')
+
+local atom = { '<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"><atom:title>Pre</atom:title>' }
+for i = 1, 20 do
+  atom[#atom + 1] = '<atom:entry><atom:title>E'
+    .. i
+    .. '</atom:title><atom:link rel="http://opds-spec.org/acquisition" href="https://x.org/'
+    .. i
+    .. '.epub"/></atom:entry>'
+end
+atom[#atom + 1] = '</atom:feed>'
+local atom_text = table.concat(atom)
+local apf = assert(PAGES.open(file_backend(atom_text, 13), 'a.tmp', 'https://x.org/', 7))
+eq(apf.title, 'Pre', 'a prefixed feed keeps its header')
+eq(#apf.entries, 7, 'prefixed entries are paginated')
+check(#apf.pages > 1, 'prefixed entries are counted')
+local ap2 = assert(PAGES.page(file_backend(atom_text, 13), apf, 2, 7))
+eq(ap2[1].title, 'E8', 'a later prefixed entry is reachable')
+
+local job = assert(PAGES.start(file_backend(huge_text, 13), 'j.tmp', 'https://x.org/opds/', 7))
+local steps = 0
+while PAGES.step(job) == 'more' do
+  steps = steps + 1
+end
+local stepped = assert(PAGES.finish(job))
+eq(#stepped.entries, 7, 'stepping materializes the first page')
+check(steps > 1, 'the scan is split across steps')
+eq(stepped.page_next, 2, 'stepping keeps pagination')
+
+local nested = assert(
+  OPDS.parse(
+    '<feed><title>X</title><entry><title>B</title><content type="xhtml"><div><p>Hello <b>world</b></p></div></content></entry></feed>',
+    'https://x.org/'
+  )
+)
+eq(nested.entries[1].summary, 'Hello world', 'nested xhtml summary text')

@@ -1,0 +1,177 @@
+-- Entry point: loads settings, owns the screen state, dispatches draw and input.
+local S = dofile('src/viewmodels/state.lua')
+local Async = dofile('src/async.lua')
+local H = dofile('src/viewmodels/host.lua')
+local STORE = dofile('src/store.lua')
+local I18N = dofile('src/i18n.lua')
+local THEME = dofile('src/theme.lua')
+local MODELS = dofile('src/models.lua')
+local CATALOG = dofile('src/viewmodels/catalog.lua')
+local UI = dofile('src/ui.lua')
+local HOME = dofile('src/views/home.lua')
+local FEED = dofile('src/views/feed.lua')
+local BOOK = dofile('src/views/book.lua')
+local SEARCH = dofile('src/views/search.lua')
+local SETTINGS = dofile('src/views/settings.lua')
+local SOURCE = dofile('src/views/source.lua')
+local DIAG = dofile('src/views/diag.lua')
+local LOG = dofile('src/log.lua')
+local GUARD = dofile('src/guard.lua')
+local ALERT = dofile('src/ui/alert.lua')
+local STATUS = dofile('src/views/status.lua')
+local COVERCACHE = dofile('src/viewmodels/covercache.lua')
+
+local VIEWS = {
+  home = HOME,
+  book = BOOK,
+  settings = SETTINGS,
+  source = SOURCE,
+  search = SEARCH,
+  feed = FEED,
+  diag = DIAG,
+}
+
+function on_load(ctx)
+  S.ctx = ctx
+  Async.bind(ctx)
+  LOG.init(ctx)
+  COVERCACHE.sweep()
+  local data = STORE.load(ctx)
+  S.settings = MODELS.settings(data)
+  S.sources = {}
+  for _, item in ipairs(data.sources) do
+    S.sources[#S.sources + 1] = MODELS.source(item)
+  end
+  S.t = I18N.new({ setting = S.settings.lang, locale = I18N.locale_of(ctx) })
+  local locale = S.settings.lang ~= 'auto' and S.settings.lang or I18N.locale_of(ctx)
+  S.rtl = I18N.rtl_of(locale)
+  LOG.set_level(S.settings.log)
+  if LOG.enabled('verbose') then
+    local keys = {}
+    pcall(function()
+      for k in pairs(ctx.state or {}) do
+        keys[#keys + 1] = tostring(k)
+      end
+    end)
+    table.sort(keys)
+    LOG.verbose(
+      'state',
+      'ctx.state='
+        .. type(ctx.state)
+        .. ' keys='
+        .. table.concat(keys, ',')
+        .. ' save_state='
+        .. type(ctx.save_state)
+    )
+  end
+  S.stack = {}
+  S.screen = 'home'
+  LOG.info('app', 'started with ' .. #S.sources .. ' source(s)')
+end
+
+local draw = function(ctx, g)
+  S.ctx, S.g, S.fonts = ctx, g, ctx.fonts
+  for i = #S.hits, 1, -1 do
+    S.hits[i] = nil
+  end
+  local w, h = g:size()
+  local occ = (ctx.screen and ctx.screen.occlusion) or {}
+  local inset = {
+    left = occ.left or 0,
+    top = occ.top or 0,
+    right = occ.right or 0,
+    bottom = occ.bottom or 0,
+  }
+  S.inset = inset
+  S.w = w - inset.left - inset.right
+  S.h = h - inset.top - inset.bottom
+  local system_dark = THEME.detect(ctx) == 'dark'
+  local want_dark = THEME.resolve(ctx, S.settings.theme) == 'dark'
+  local invert = want_dark ~= system_dark
+  if invert then
+    g:rect(0, 0, w, h, { fill = true, color = 15 })
+  else
+    g:clear(0)
+  end
+  local canvas = UI.canvas(g, invert, inset)
+  local view = VIEWS[S.screen] or FEED
+  view.draw(canvas)
+  ALERT.draw(canvas)
+  STATUS.draw(canvas)
+end
+
+local input = function(ctx, ev)
+  if not ev then
+    return
+  end
+  if ev.type == 'key' then
+    if ev.key ~= 'back' then
+      return
+    end
+    if ev.phase == 'up' then
+      if S.alert then
+        ALERT.cancel()
+        return true
+      end
+      return CATALOG.back() ~= false
+    end
+    return true
+  end
+  if ev.type ~= 'pointer' then
+    return
+  end
+  local x = (ev.x or 0) - (S.inset and S.inset.left or 0)
+  local y = (ev.y or 0) - (S.inset and S.inset.top or 0)
+  if S.alert then
+    if ev.phase == 'up' then
+      ALERT.tap(x, y)
+    end
+    return
+  end
+  if ev.phase == 'down' then
+    S.press = { x = x, y = y }
+    return
+  end
+  if ev.phase ~= 'up' then
+    return
+  end
+  local press = S.press
+  S.press = nil
+  local dy = press and (y - press.y) or 0
+  local dx = press and (x - press.x) or 0
+  if press and math.abs(dy) >= 36 and math.abs(dy) > math.abs(dx) then
+    local dragged = UI.hit(S.hits, press.x, press.y, 'scroll')
+    if dragged and dragged.scroll then
+      dragged.scroll(-dy)
+      return
+    end
+  end
+  if S.ticker then
+    S.ticker = nil
+    H.invalidate()
+    return
+  end
+  local region = UI.hit(S.hits, x, y)
+  if not region then
+    return
+  end
+  if ev.gesture == 'long' and region.long then
+    region.long()
+  elseif region.action then
+    region.action()
+  end
+end
+
+function on_draw(ctx, g)
+  GUARD.run(draw, ctx, g)
+end
+
+function on_input(ctx, ev)
+  return GUARD.run(input, ctx, ev)
+end
+
+function on_leave()
+  LOG.info('app', 'leaving')
+  COVERCACHE.flush()
+  LOG.flush()
+end

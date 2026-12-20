@@ -1,0 +1,121 @@
+local XmlParser = VENDOR.XmlParser
+local XML = {}
+
+local ENTITIES = { amp = '&', lt = '<', gt = '>', quot = '"', apos = "'" }
+
+XML.MAX_DEPTH = 64
+XML.MAX_NODES = 4096
+
+local entity = function(name)
+  if name:sub(1, 1) == '#' then
+    local num, base = name:sub(2), 10
+    if num:match('^[xX]') then
+      num, base = num:sub(2), 16
+    end
+    local code = tonumber(num, base)
+    local ok, ch = pcall(utf8.char, code)
+    return ok and ch or ('&' .. name .. ';')
+  end
+  return ENTITIES[name] or ('&' .. name .. ';')
+end
+
+function XML.unescape(s)
+  return (s:gsub('&([#%w]+);', entity))
+end
+
+function XML.parse(s)
+  if type(s) ~= 'string' then
+    return nil, 'malformed'
+  end
+  local stack, root = {}, nil
+  local count = 0
+
+  local handler = {}
+  function handler:starttag(tag)
+    count = count + 1
+    if count > XML.MAX_NODES or #stack >= XML.MAX_DEPTH then
+      error('document too large')
+    end
+    local node = { name = tag.name, attrs = {}, children = {}, text = '' }
+    for k, v in pairs(tag.attrs or {}) do
+      node.attrs[k] = XML.unescape(v)
+    end
+    local parent = stack[#stack]
+    if parent then
+      parent.children[#parent.children + 1] = node
+    elseif root then
+      error('more than one root element')
+    else
+      root = node
+    end
+    stack[#stack + 1] = node
+  end
+  function handler:endtag(tag)
+    local top = stack[#stack]
+    if not top or top.name ~= tag.name then
+      error('unmatched tag ' .. tostring(tag.name))
+    end
+    stack[#stack] = nil
+  end
+  function handler:text(t)
+    local top = stack[#stack]
+    if top then
+      top.text = top.text .. XML.unescape(t)
+    elseif t:match('%S') then
+      error('text outside the root element')
+    end
+  end
+  function handler:cdata(t)
+    local top = stack[#stack]
+    if top then
+      top.text = top.text .. t
+    end
+  end
+
+  local parser = XmlParser.new(handler, {})
+  local ok = pcall(function()
+    parser:parse(s, true)
+  end)
+  if not ok or not root or #stack > 0 then
+    return nil, 'malformed'
+  end
+  return root
+end
+
+local function local_name(name)
+  return (name:gsub('^.*:', ''))
+end
+
+function XML.child(node, name)
+  if not node then
+    return nil
+  end
+  for _, c in ipairs(node.children) do
+    if local_name(c.name) == name then
+      return c
+    end
+  end
+  return nil
+end
+
+function XML.children(node, name)
+  local out = {}
+  if not node then
+    return out
+  end
+  for _, c in ipairs(node.children) do
+    if local_name(c.name) == name then
+      out[#out + 1] = c
+    end
+  end
+  return out
+end
+
+function XML.text(node, name)
+  local c = XML.child(node, name)
+  return c and c.text:match('^%s*(.-)%s*$') or nil
+end
+
+XML.local_name = local_name
+
+return XML

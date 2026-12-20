@@ -1,0 +1,89 @@
+local Image = dofile('src/image.lua')
+
+eq(Image.format('\255\216\255\224'), 'jpeg', 'jpeg magic')
+eq(Image.format('\137PNG\r\n\26\n' .. 'rest'), 'png', 'png magic')
+eq(Image.format('BM' .. 'rest'), 'bmp', 'bmp magic')
+eq(Image.format('RIFF\0\0\0\0WEBPVP8 '), 'webp', 'webp magic')
+eq(Image.format('GIF89a'), 'gif', 'gif magic')
+eq(Image.format('  <svg xmlns="http://www.w3.org/2000/svg">'), 'svg', 'svg with leading space')
+eq(Image.format('<?xml version="1.0"?><svg>'), 'svg', 'xml wrapped svg')
+eq(Image.format('<!DOCTYPE html><html>'), 'html', 'html')
+eq(Image.format('not an image'), nil, 'unknown')
+eq(Image.format(''), nil, 'empty')
+check(Image.decodable.jpeg and Image.decodable.png and not Image.decodable.webp, 'decodable set')
+
+local WebP = dofile('src/image/webp.lua')
+local riff = function(kind, body)
+  local n = 4 + 8 + #body
+  local size = string.char(n % 256, math.floor(n / 256) % 256, 0, 0)
+  local len = string.char(#body % 256, math.floor(#body / 256) % 256, 0, 0)
+  return 'RIFF' .. size .. 'WEBP' .. kind .. len .. body
+end
+local webp = assert(WebP.parse(riff('VP8 ', 'frame')))
+eq(webp.variant, 'vp8', 'vp8 payload found')
+eq(webp.size, 5, 'vp8 payload size')
+eq(WebP.parse('not a webp'), nil, 'non-webp rejected')
+
+local JPEG = dofile('src/image/jpeg.lua')
+local be16 = function(n)
+  return string.char(math.floor(n / 256) % 256, n % 256)
+end
+local seg = function(marker, body)
+  return string.char(255, marker) .. be16(#body + 2) .. body
+end
+local dqt = seg(0xDB, '\0' .. string.rep('\1', 64))
+local sof = seg(0xC0, '\8' .. be16(65535) .. be16(65535) .. '\1' .. '\1' .. '\17' .. '\0')
+local dht = function(tc)
+  return seg(0xC4, string.char(tc) .. '\1' .. string.rep('\0', 15) .. '\0')
+end
+local sos = seg(0xDA, '\1' .. '\1' .. '\0' .. '\0' .. '\63' .. '\0')
+local huge_jpeg = '\255\216' .. dqt .. sof .. dht(0) .. dht(16) .. sos .. '\0\255\217'
+local jimg, jerr = JPEG.decode(huge_jpeg)
+eq(jimg, nil, 'a jpeg with huge dimensions is refused')
+eq(jerr, 'too_large', 'huge jpeg error')
+
+local sof_sampling = seg(0xC0, '\8' .. be16(64) .. be16(64) .. '\1' .. '\1' .. '\85' .. '\0')
+local bad_sampling = '\255\216' .. dqt .. sof_sampling .. dht(0) .. dht(16) .. sos .. '\0\255\217'
+local bimg, berr = JPEG.decode(bad_sampling)
+eq(bimg, nil, 'a jpeg with huge sampling factors is refused')
+eq(berr, 'bad_frame', 'bad sampling error')
+
+local f = assert(io.open('fixtures/bench_cover.jpg', 'rb'))
+local cover = f:read('a')
+f:close()
+local saved = JPEG.MAX_BLOCKS
+JPEG.MAX_BLOCKS = 0
+local limited, lerr = JPEG.decode(cover)
+JPEG.MAX_BLOCKS = saved
+eq(limited, nil, 'the block budget stops work')
+eq(lerr, 'too_large', 'block budget error')
+local decoded = assert(JPEG.decode(cover))
+check(decoded.width > 0 and decoded.height > 0, 'the same cover decodes under the real budget')
+
+local GIF = dofile('src/image/gif.lua')
+local le16 = function(n)
+  return string.char(n % 256, math.floor(n / 256) % 256)
+end
+local huge_gif = 'GIF89a'
+  .. le16(1)
+  .. le16(1)
+  .. '\0\0\0'
+  .. '\44'
+  .. le16(0)
+  .. le16(0)
+  .. le16(65535)
+  .. le16(65535)
+  .. '\0'
+  .. '\2'
+  .. '\2'
+  .. '\44'
+  .. '\0'
+  .. '\59'
+local g = assert(GIF.decode(huge_gif))
+eq(g.width, 1, 'the logical canvas stays small')
+eq(#g.frames, 1, 'the oversized frame is still kept')
+eq(g.frames[1].pixels, '\0', 'only the visible pixel is written')
+
+local truncated = GIF.decode('GIF89a' .. le16(1) .. le16(1) .. '\0\0\0' .. '\33\249')
+check(truncated ~= nil, 'a truncated graphic-control extension is survived')
+eq(#truncated.frames, 0, 'and yields no frame')

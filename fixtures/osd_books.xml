@@ -1,0 +1,4 @@
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+<ShortName>Project Gutenberg</ShortName>
+<Url type="application/atom+xml" template="https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}"/>
+</OpenSearchDescription>

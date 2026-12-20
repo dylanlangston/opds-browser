@@ -1,0 +1,240 @@
+-- Cover queue: one request at a time, LRU memory cache, disk cache, cancellation.
+-- Covers download to a temp file and decode through the streaming codec pipeline.
+local S = dofile('src/viewmodels/state.lua')
+local H = dofile('src/viewmodels/host.lua')
+local Session = dofile('src/viewmodels/session.lua')
+local Image = dofile('src/image.lua')
+local Codec = dofile('src/image/codec.lua')
+local Webcover = dofile('src/viewmodels/webcover.lua')
+local Stream = dofile('src/stream.lua')
+local Async = dofile('src/async.lua')
+local LOG = dofile('src/log.lua')
+local ANIM = dofile('src/viewmodels/anim.lua')
+
+local Covers = {}
+
+local MAX_CACHED = 5
+local MAX_COVER_BYTES = 1048576
+local DECODE = { max_w = 200, max_h = 300 }
+local LUA_PIXELS = 20000
+local temp_counter = 0
+
+local release = function(url)
+  local img = S.covers[url]
+  if img and img.release then
+    pcall(function()
+      img:release()
+    end)
+  end
+  S.covers[url] = nil
+  S.queued[url] = nil
+end
+
+local keep = function(url)
+  S.cover_order = S.cover_order or {}
+  for i, u in ipairs(S.cover_order) do
+    if u == url then
+      table.remove(S.cover_order, i)
+      break
+    end
+  end
+  S.cover_order[#S.cover_order + 1] = url
+  while #S.cover_order > MAX_CACHED do
+    release(table.remove(S.cover_order, 1))
+  end
+end
+
+local decode = function(body)
+  if not body or not S.ctx.image then
+    return nil
+  end
+  local ok, img = pcall(function()
+    return S.ctx.image:decode(body, DECODE)
+  end)
+  return ok and img or nil
+end
+
+local read_file = function(name, size)
+  local reader = Stream.reader(S.ctx, name)
+  local parts, at = {}, 0
+  while at < size do
+    Async.checkpoint()
+    local chunk = reader:read(Stream.CHUNK)
+    if not chunk then
+      break
+    end
+    parts[#parts + 1] = chunk
+    at = at + #chunk
+  end
+  return table.concat(parts)
+end
+
+local next_cover
+local current
+
+Covers.cancel = function()
+  S.cover_gen = (S.cover_gen or 0) + 1
+  if S.cover_job then
+    pcall(S.cover_job)
+  end
+  if current then
+    S.queued[current] = nil
+  end
+  for _, item in ipairs(S.cover_queue) do
+    S.queued[item.url] = nil
+  end
+  S.cover_job, current = nil, nil
+  S.cover_queue = {}
+  S.cover_loading = false
+end
+
+local finish = function(item, img)
+  S.cover_job = nil
+  if img then
+    LOG.debug('cover', 'ready ' .. item.url)
+    S.covers[item.url] = img
+    keep(item.url)
+  elseif item.fallback and not S.covers[item.fallback] and not S.queued[item.fallback] then
+    S.queued[item.fallback] = true
+    table.insert(S.cover_queue, 1, { url = item.fallback })
+  end
+  S.cover_loading = false
+  H.invalidate()
+  next_cover()
+end
+
+next_cover = function()
+  if S.cover_loading then
+    return
+  end
+  local item = table.remove(S.cover_queue, 1)
+  if not item then
+    return
+  end
+  S.cover_loading = true
+  current = item.url
+  if not S.anim then
+    ANIM.begin('cover')
+  end
+  local gen = S.cover_gen or 0
+  temp_counter = temp_counter + 1
+  local tmp = 'k' .. tostring(temp_counter % 1000) .. '.tmp'
+  local task
+  task = Async.spawn(function()
+    local _, err = Session.request(item.url, {
+      ['Accept'] = 'image/jpeg, image/png, image/gif',
+    }, {
+      to = 'files',
+      name = tmp,
+      max_bytes = MAX_COVER_BYTES,
+      keep = true,
+    })
+    if Async.cancelled() then
+      return
+    end
+    if err then
+      LOG.debug('cover', 'fetch failed ' .. item.url .. ' ' .. tostring(err))
+      H.invalidate()
+      finish(item, nil)
+      return
+    end
+    local src = Stream.bytes(S.ctx, tmp)
+    local size = src:size()
+    local fmt = Image.format(src:sub(1, 512))
+    local img
+    if (fmt == 'jpeg' or fmt == 'png' or fmt == 'bmp') and S.ctx.image then
+      img = decode(read_file(tmp, size))
+      if Async.cancelled() then
+        return
+      end
+    end
+    if img then
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
+      finish(item, img)
+      return
+    end
+    if fmt == 'jpeg' or fmt == 'gif' or fmt == 'bmp' or fmt == 'webp' then
+      local ok, png, extra = pcall(Codec.png_bytes, src, { max_pixels = LUA_PIXELS })
+      if not ok then
+        LOG.debug('cover', 'codec failed ' .. item.url .. ' ' .. tostring(png))
+      elseif png then
+        img = decode(png)
+        if img then
+          LOG.debug('cover', 'decoded ' .. tostring(fmt) .. ' in lua ' .. item.url)
+        end
+      elseif fmt ~= 'webp' then
+        LOG.debug('cover', 'codec refused ' .. item.url .. ' ' .. tostring(extra))
+      end
+    end
+    if img then
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
+      finish(item, img)
+      return
+    end
+    if fmt == 'webp' then
+      LOG.debug('cover', 'webp too big or unsupported, asking for the original ' .. item.url)
+      local png = Webcover.fetch(item.url)
+      if Async.cancelled() then
+        return
+      end
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
+      finish(item, png and decode(png) or nil)
+      return
+    end
+    LOG.debug('cover', 'no image ' .. item.url)
+    pcall(function()
+      S.ctx.files:remove(tmp)
+    end)
+    finish(item, nil)
+  end, {
+    on_error = function(e)
+      LOG.debug('cover', 'task error ' .. item.url .. ' ' .. tostring(e))
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
+      if gen == (S.cover_gen or 0) then
+        S.cover_loading = false
+        finish(item, nil)
+      end
+    end,
+    on_cancel = function()
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
+    end,
+  })
+  S.cover_job = function()
+    Async.cancel(task)
+  end
+end
+
+Covers.clear = function()
+  Covers.cancel()
+  for _, url in ipairs(S.cover_order or {}) do
+    release(url)
+  end
+  S.cover_order, S.cover_queue, S.queued = {}, {}, {}
+  S.cover_loading = false
+end
+
+Covers.queue = function(entries)
+  Covers.cancel()
+  for _, e in ipairs(entries or {}) do
+    if e.cover and e.cover ~= '' and not S.covers[e.cover] and not S.queued[e.cover] then
+      S.queued[e.cover] = true
+      S.cover_queue[#S.cover_queue + 1] = {
+        url = e.cover,
+        fallback = e.cover_thumb ~= e.cover and e.cover_thumb or nil,
+      }
+    end
+  end
+  next_cover()
+end
+
+return Covers

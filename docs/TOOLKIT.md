@@ -1,0 +1,58 @@
+# Streaming and async toolkit
+
+The host runs Lua in a small heap with a callback time budget and a shared
+storage quota. Large files and images therefore never sit in memory as a whole:
+they move through bounded chunks, decode in slices and can be cancelled.
+
+## Modules
+
+- **`src/async.lua`** - cooperative tasks on top of `ctx:after`. `Async.bind(ctx)`
+  is called in `on_load`. A task runs in slices, yields through `Async.checkpoint()`
+  (after `SLICE_STEPS` checkpoints or `SLICE_MS`), sleeps with `Async.sleep(ms)`
+  and awaits callback APIs with `Async.await(function(resolve) ... return cancel end)`.
+  `Async.cancel(task)` cancels cooperatively and runs the task's `on_cancel`.
+  Each slice calls `ctx.budget:extend()` and feeds `ctx.longtask`/`ctx.watchdog`.
+  The first slice runs eagerly, so short work completes in the caller's tick.
+- **Colorless style.** Functions that wait (`Session.request`, `Session.login`,
+  `Webcover.fetch`, codecs, `Stream` helpers) look ordinary: they take inputs
+  and return values, suspending the current task internally via
+  `Async.await`/`Async.checkpoint`. Only the boundary that starts background
+  work creates a task (`Async.spawn`), and cleanup is registered with
+  `Async.on_cancel(fn)`. View drawing (`on_draw`) stays synchronous; never call
+  a suspending helper from a non-yieldable callback (metamethods, `gsub`
+  callbacks, `table.sort` comparators).
+- **`src/stream.lua`** - chunked I/O over `ctx.files`: `Stream.reader` (pull
+  chunks, seek, progress, cancellation), `Stream.writer` (buffered
+  `write`/`append`), `Stream.bytes` (bounded-window random-access byte source for
+  decoders), `Stream.copy` and `Stream.file_to_file`. Reads stay under the
+  host's 64 KB single-read cap.
+- **`src/async_seq.lua`** - F#-style combinators over pull producers:
+  `map`, `filter`, `choose`, `take`, `takeWhile`, `chunkBytes`, `fold`, `iter`,
+  `collect`, `to_writer` and `pipe`; consumers call `Async.checkpoint()`.
+- **`src/image/source.lua`** - `Source.of` wraps strings or accepts any object
+  with `byte(pos)`, `sub(a, b)` and `size()`; `Source.view` exposes a slice of
+  another source (used for WebP payloads).
+- **`src/image/codec.lua`** - sniffs the format and returns a streaming job
+  `{ width, height, run = function(self, emit) ... end }` for every Lua codec:
+  JPEG (1/8-scale rows), GIF, BMP and WebP/VP8. `Codec.to_png` / `Codec.png_bytes`
+  pipe a source through a decoder into the streaming PNG encoder. PNG display
+  uses the host's native decoder (`ctx.image:decode`).
+
+## Codec rules
+
+- A decoder exposes `open(source, opts)` returning a job whose `run(emit)`
+  calls `emit(row, y)` top-to-bottom and checks `Async.checkpoint()` in its
+  inner loops (and `opts.token` on rows/blocks).
+- The PNG encoder (`src/image/png.lua`) writes IHDR, then IDAT chunks from a
+  rolling buffer, and IEND; CRC32/Adler32 are computed incrementally in
+  floating point so they are identical on the 32-bit device and 64-bit hosts.
+- `max_pixels` caps output size and `opts.token.cancelled` stops the job with
+  `nil, 'cancelled'`.
+
+## Caches
+
+`src/viewmodels/covercache.lua` keeps a small LRU index (`cidx.txt`) of cached
+cover PNGs. Items are touched on load; `prune()` evicts the least recently used
+first when the file count (64), cache bytes (4 MB), or the host folder quota
+(480 files / 120 MB) is reached. `sweep()` removes stale temp files left by a
+crash (`feed*.tmp`, `cover.tmp`, `o*.tmp`) on startup.

@@ -1,0 +1,97 @@
+# Host limits
+
+What is known about the InkApp host this app runs in. The official API
+reference is not in this repository, so every number below comes from
+documentation published by other InkApp developers, with its source.
+
+## Memory
+
+- **The app heap is about 1 MB.** A quoted datapoint from the firmware notes of
+  [touch-licorice-apps](https://github.com/omer-faruq-xteink/touch-licorice-apps/blob/main/docs/firmware-notes.md):
+  "Articles of 20 000 characters lay out fine within the 1 MB heap."
+- **Storage** (`ctx.storage` / `ctx.files`, the SD sandbox) has a quota of
+  `{max_bytes = 134217728, max_files = 512}` (same source).
+- **Package sections** ([x4pro-emu](https://github.com/kycube/x4pro-emu/blob/main/docs/licorice-apps.md)):
+  code up to 512 KB, assets up to 1 MB, data at most 128 files, assets at most
+  2048 files; a single streamed file read is capped at 1 MB.
+
+## Sandbox paths
+
+Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
+`ctx.files.path` on screen:
+
+- **`ctx.files` is rooted at `/AppFiles/<app_id>`** (`/AppFiles/opdsbrowser`
+  for this app) on the SD card, not at the package directory.
+- `ctx.storage` is the package's own data directory,
+  `/XTApps/<app_id>/files` - `settings.txt` written there is the one the app
+  reads. Keep the two apart: `ctx.files:read(name)` never sees a file put in
+  the package directory.
+- **The card's FAT layer is 8.3 only.** `calibre.opds` becomes
+  `CALIBR~2.OPD`, so the app cannot open it by its long name. Fixtures and
+  files the app reads by name must use short names (`c1.xml`).
+- **The sandbox has no `collectgarbage`, `load`, `loadstring`, `os` or `io`.**
+  Calling `collectgarbage` aborts the app; the host offers `ctx.gc:collect()`
+  and `ctx.gc:count()` instead. `coroutine` (create/yield/resume/wrap/status),
+  `table`, `string` (including `string.pack`), `math`, `utf8`, `select`,
+  `string.format` and `pcall` are present.
+- **`ctx.files:append`, `write`, `read`, `size`, `exists`, `remove`, `list` and
+  `folder` exist.** Reads are capped at 64 KB per call; larger reads return nil
+  instead of truncating.
+- **The native image decoder handles small JPEG/PNG/BMP.** It rejects WebP and
+  a 1400x2100 JPEG (returns nil); Lua codecs cover those cases.
+
+## Measured cost in the emulated firmware
+
+Guest-clock timings (instruction-scaled, same Lua runtime as the device) for
+cover decoding:
+
+| Input | Work | Time |
+| --- | --- | --- |
+| 64x64 WebP | Lua VP8 decode | 0.43 s |
+| 170x255 WebP (`/cover/<id>/sm`) | Lua VP8 decode | 4.4 s |
+| 340x510 WebP (feed cover) | Lua VP8 decode (extrapolated) | ~18 s |
+| 1400x2100 JPEG (`/cover/<id>/og`) | Lua JPEG parse, 1/8 scale | 39.6 s |
+
+The `/og` fallback also needs the login round-trips and a 662 KB download, so
+the app tries `/sm` WebP first and keeps the streamed `/og` path as fallback.
+
+## Long work and the watchdog
+
+The host exposes `ctx.longtask` (and `ctx.watchdog`) with `start`, `feed` and
+`stop`, plus `ctx.budget = {extend}`. **No watchdog period is published**, so
+the app does not guess one:
+
+- Work that can grow with the input is split into bounded steps
+  (`src/opds/pages.lua`, at most 16 KB per step) and driven within a 500 ms
+  budget per callback (`src/viewmodels/catalog.lua`), yielding through
+  `ctx:after` so the event loop and the loader can run.
+- While that work runs, `longtask` is fed and stopped
+  (`src/viewmodels/catalog.lua`); the call is pcall-guarded because the exact
+  object is not guaranteed on every firmware.
+- Image decoders have their own work caps: JPEG 1M output pixels and 4M
+  blocks, GIF and VP8 262144 pixels, XML 64 levels and 4096 nodes.
+
+## How this is kept honest
+
+- `tests/test_opds.lua` drives the step machine and checks the scan is split.
+- `tests/test_ui.py` checks an end-to-end huge-feed load calls `start`, more
+  than one `feed`, and `stop`, so a scan that runs unwatched in one callback
+  fails locally.
+- The cap tests live in `tests/test_image.lua`, `tests/test_images.py`,
+  `tests/test_xml.lua` and `tests/test_opds.lua`.
+
+## Running the real firmware (optional)
+
+[x4pro-emu](https://github.com/kycube/x4pro-emu) boots an unmodified X4 Pro
+firmware under QEMU, including XTOS Licorice and its Lua host. It needs a flash
+dump of your own reader (it holds your Wi-Fi credentials, so keep it local) and
+a QEMU build; the devcontainer installs the build dependencies.
+
+- It does **not** emulate Wi-Fi or Bluetooth, so it cannot reach a live OPDS
+  server. It is useful for rendering, themes, fonts, image decoding and
+  `ctx.state` behavior, not for network flows.
+- Dump the firmware over the USB Serial/JTAG port (the reader shows
+  `303a:1001` on USB; USB disk mode is only the SD card): the project's
+  `tools/device.py backup` reads the flash twice and checks both hashes.
+- Our host's Lua names are visible in a dump: `save_state` and the
+  `xtapp-save/v1` / `state.xtsv` strings are the state API.

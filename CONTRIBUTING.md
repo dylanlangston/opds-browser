@@ -1,0 +1,103 @@
+# Contributing
+
+Bug reports, translations, catalog compatibility notes and code are all
+welcome. This project is small, so a short issue or PR is enough.
+
+## Before you start
+
+- For a bug, include the reader model, firmware build, the catalog URL (if it
+  is public) and what you expected. The issue template asks for these.
+- For anything larger than a typo, open an issue first so the design can be
+  agreed on before you write it.
+- Never paste a catalog password or an access token into an issue or a commit.
+
+## Setting up
+
+You need Python 3.15, Node 26, `make` and a C toolchain. The devcontainer in
+`.devcontainer/` has all of them.
+
+```sh
+make setup    # Python venv, pinned StyLua, Selene, Lua 5.5, npm packages
+make check    # format check, lint, unit tests, UI tests
+make package  # dist/opdsbrowser.xtapp
+```
+
+`make help` lists every target. `make test` runs the Lua and emulator suites
+while you iterate; `make check` is the full gate.
+
+To walk a real OPDS server end to end (credentials stay out of the repo):
+
+```sh
+OPDS_LIVE_URL=https://books.example.com/opds OPDS_LIVE_USER=... \
+OPDS_LIVE_PASS=... python tests/test_live.py
+```
+
+To run a feed inside the real firmware under [x4pro-emu](https://github.com/kycube/x4pro-emu)
+(no Wi-Fi is emulated, so feeds are served from the card):
+
+```sh
+python tools/emu_bundle.py          # dist/opdsbrowser-emu.xtapp: the hook is test-only
+# card layout (FAT is 8.3-only, so short names): feeds and drive.txt in
+# /AppFiles/opdsbrowser/, the package in /XTApps/opdsbrowser/app.xtapp
+# drive.txt: url=file://r1.xml + pages=N -> the hook opens the feed, pages it
+# N times and appends progress and Lua heap to /AppFiles/opdsbrowser/auto.log
+```
+
+`tools/emufeed.lua` is included only by `tools/emu_bundle.py`; `make package`
+never bundles it.
+
+The streaming/async toolkit (`src/async.lua`, `src/stream.lua`,
+`src/async_seq.lua`, `src/image/codec.lua`) is described in
+[docs/TOOLKIT.md](docs/TOOLKIT.md).
+
+## The loop
+
+1. Write a failing test that describes the bug or the new behavior.
+2. Make the smallest change that passes it.
+3. Run `make check`.
+4. If the screen changed, run `make shots` and `make flows` and commit the new
+   images.
+5. Open a pull request using the template.
+
+Rules that the review will check:
+
+- `make check` is green.
+- Files stay around 150 lines. Comments are the exception: terse headers in dense codec code, per docs/STYLE.md.
+- New user-visible strings are added to English and every other locale.
+- A bug fix comes with a regression test.
+- Vendored code is unchanged unless the patch is documented in
+  `src/vendor/PATCHES.md`.
+
+Read [docs/STYLE.md](docs/STYLE.md) for the reasoning behind the code style, and
+[docs/LOCALIZATION.md](docs/LOCALIZATION.md) before touching strings.
+[docs/HOST.md](docs/HOST.md) collects the host's memory and watchdog limits and
+how the app stays within them.
+
+## Layout
+
+| path | what is there |
+|---|---|
+| `src/` | the app (MVVM: models, viewmodels, views, services) |
+| `tests/` | Lua unit tests and the emulator UI suite |
+| `tools/` | emulator harness, screenshot and GIF recorders, packer |
+| `fixtures/` | captured OPDS feeds used by tests |
+| `screenshots/` | stills and the GIF flows in `screenshots/flows/` |
+
+`bundle.py` concatenates `src/` into `build/index.lua`, and the device loads
+that one text chunk. Generated files under `build/` and `dist/` are ignored
+and must not be edited by hand.
+
+## Releases
+
+Maintainers run the **release** workflow from the Actions tab. It runs the
+quality gates, packs the app and publishes a GitHub release. Versions are
+date-based semver: `YEAR.MONTH.DDHHMM` in UTC, printed by `make version` and
+stamped into the package manifest. Leave the version input empty to use now, or
+pass an explicit semver to re-cut a version.
+
+## Working with an AI assistant
+
+AI-assisted changes are fine, under the same rules. See [AGENTS.md](AGENTS.md)
+for the extra notes that apply to agents: they should read the style guide,
+check the SDK docs instead of guessing API names, keep the diff focused, and
+run the tests before proposing anything.

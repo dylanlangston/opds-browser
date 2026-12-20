@@ -1,0 +1,175 @@
+local S = dofile('src/viewmodels/state.lua')
+local FRAME = dofile('src/views/bookframe.lua')
+local Placeholder = dofile('src/ui/placeholder.lua')
+local LOG = dofile('src/log.lua')
+
+local Bookcover = {}
+
+local pack = function(hex)
+  hex = hex:gsub('%s+', '')
+  local out = hex:gsub('%x%x', function(pair)
+    return string.char(tonumber(pair, 16))
+  end)
+  return out
+end
+
+local image, image_rtl
+local failed = {}
+
+local frame = function(rtl)
+  if image and image_rtl == rtl then
+    return image
+  end
+  if failed[rtl] then
+    return nil
+  end
+  if image then
+    pcall(function()
+      image:release()
+    end)
+    image = nil
+  end
+  if not (S.ctx and S.ctx.image) then
+    return nil
+  end
+  local ok, decoded = pcall(function()
+    return S.ctx.image:decode(pack(rtl and FRAME.RTL or FRAME.LTR))
+  end)
+  image, image_rtl = ok and decoded or nil, rtl
+  if not image then
+    failed[rtl] = true
+    LOG.warn('bookcover', 'frame image unavailable: ' .. tostring(ok and 'nil' or decoded))
+  end
+  return image
+end
+
+Bookcover.measure = function(max_w, max_h)
+  local scale = math.min(max_w / FRAME.W, max_h / FRAME.H, 1)
+  return {
+    width = math.max(1, math.floor(FRAME.W * scale)),
+    height = math.max(1, math.floor(FRAME.H * scale)),
+  }
+end
+
+Bookcover.window = function(size, rtl)
+  local l, t, r, b = FRAME.WINDOW[1], FRAME.WINDOW[2], FRAME.WINDOW[3], FRAME.WINDOW[4]
+  local x0, x1 = math.floor(l * size.width), math.ceil(r * size.width)
+  if rtl then
+    x0, x1 = size.width - x1, size.width - x0
+  end
+  local y0, y1 = math.floor(t * size.height), math.ceil(b * size.height)
+  return { x = size.x + x0, y = size.y + y0, w = x1 - x0, h = y1 - y0 }
+end
+
+local fonts
+
+local size_font = function(n, fallback)
+  local ok, font = pcall(function()
+    return S.ctx.fonts:size(n)
+  end)
+  return ok and font or fallback
+end
+
+local SKIP = {
+  ['the'] = true,
+  ['a'] = true,
+  ['an'] = true,
+  ['of'] = true,
+  ['and'] = true,
+  ['in'] = true,
+  ['to'] = true,
+  ['on'] = true,
+  ['for'] = true,
+  ['or'] = true,
+  ['de'] = true,
+  ['la'] = true,
+  ['le'] = true,
+  ['el'] = true,
+  ['los'] = true,
+  ['las'] = true,
+  ['der'] = true,
+  ['die'] = true,
+  ['das'] = true,
+}
+
+local MAX_INITIALS = 4
+
+local initials = function(title)
+  local kept, all = '', ''
+  for token in tostring(title or ''):gmatch('%S+') do
+    local word = token:gsub("'s$", '')
+    local first = (word:match(utf8.charpattern) or '?'):upper()
+    if #all < MAX_INITIALS then
+      all = all .. first
+    end
+    if not SKIP[word:lower()] and #kept < MAX_INITIALS then
+      kept = kept .. first
+    end
+  end
+  return kept ~= '' and kept or (all ~= '' and all or '?')
+end
+
+local vertical = function(g, cx, top, bottom, text, font)
+  font = font or fonts.small
+  local y = top
+  for ch in text:gmatch(utf8.charpattern) do
+    if y + font.line_height > bottom then
+      return y
+    end
+    local w = font:measure(ch) or 0
+    local x = type(cx) == 'function' and cx(y) or cx
+    g:text(math.floor(x - w / 2), y, ch, { font = font, color = 15 })
+    y = y + font.line_height - 1
+  end
+  return y
+end
+
+Bookcover.draw = function(g, cover, bx, by, size, title, author, rtl)
+  if not fonts then
+    fonts = {
+      big = size_font(14, S.fonts and S.fonts.medium),
+      small = size_font(10, S.fonts and S.fonts.small),
+    }
+  end
+  local img = frame(rtl)
+  local win = Bookcover.window({ x = bx, y = by, width = size.width, height = size.height }, rtl)
+  g:rect(bx, by, size.width, size.height, { fill = true, color = 0 })
+  if img then
+    g:image(img, bx, by, { w = size.width, h = size.height })
+  end
+  if cover then
+    g:image(cover, win.x, win.y, { w = win.w, h = win.h })
+  elseif img then
+    Placeholder.draw(g, { small = fonts.small, medium = fonts.big }, win.x, win.y, win.w, win.h, title, title)
+  else
+    g:rect(win.x - 2, win.y - 2, win.w + 4, win.h + 4, { radius = 2 })
+  end
+  local slope = FRAME.SPINE_SLOPE or 0
+  local cx = function(y)
+    local fy = (y - by) / size.height - 0.5
+    local fx = FRAME.SPINE + slope * fy
+    if rtl then
+      fx = 1 - fx
+    end
+    return bx + fx * size.width
+  end
+  local at = vertical(
+    g,
+    cx,
+    by + math.floor(size.height * 0.18),
+    by + math.floor(size.height * 0.58),
+    initials(title),
+    fonts.big
+  )
+  vertical(
+    g,
+    cx,
+    math.max(at + 8, by + math.floor(size.height * 0.52)),
+    by + math.floor(size.height * 0.92),
+    author or '',
+    fonts.small
+  )
+  return size.height, { x = win.x, y = win.y, w = win.w, h = win.h }
+end
+
+return Bookcover

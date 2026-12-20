@@ -1,0 +1,8 @@
+<feed xmlns="http://www.w3.org/2005/Atom">
+<title>Long titles</title>
+<entry>
+  <title>The Extraordinarily Long and Convoluted Title of a Book That Simply Cannot Fit on the Screen</title>
+  <author><name>Ann Author</name></author>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry>
+</feed>

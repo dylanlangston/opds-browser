@@ -1,0 +1,11 @@
+{
+  "app_id": "opdsbrowser",
+  "display_name": "OPDS Browser",
+  "version": "2026.12.191927",
+  "author": "Dylan Langston",
+  "description": "Browse, search and download books from OPDS catalogs such as Calibre-Web and Project Gutenberg: basic auth, cover images and downloads saved to the reader's folders.",
+  "entry": "index.lua",
+  "api": "2.41",
+  "permissions": ["net", "folders"],
+  "requires": ["pointer"]
+}

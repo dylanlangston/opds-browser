@@ -1,0 +1,1444 @@
+import base64
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TMP = '/tmp/opencode' if Path('/tmp/opencode').is_dir() else None
+
+from PIL import Image, ImageChops
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from harness import Host
+
+FIXTURES = ROOT / 'fixtures'
+ROOT_URL = 'https://www.gutenberg.org/ebooks.opds/'
+OSD_URL = 'https://www.gutenberg.org/catalog/osd-books.xml'
+SEARCH_URL = 'https://www.gutenberg.org/ebooks/search.opds/?query=alice'
+SHELF_URL = 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads'
+BOOK_URL = 'https://www.gutenberg.org/ebooks/11.opds'
+COVER_URL = 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg'
+EPUB_URL = 'https://www.gutenberg.org/ebooks/11.epub'
+CALIBRE_URL = 'https://calibre.example.com/opds/'
+WOLNE_URL = 'https://wolnelektury.pl/opds/'
+
+SEARCH_FEED = b'''<feed xmlns="http://www.w3.org/2005/Atom"><title>Search: alice</title>
+<entry><title>Alice in Wonderland</title><author><name>Lewis Carroll</name></author>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/1.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/1.epub" length="2048"/>
+</entry>
+<entry><title>Go Ask Alice</title><author><name>Anonymous</name></author>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/2.epub"/>
+</entry></feed>'''
+
+OSD = b'''<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+<Url type="application/atom+xml" template="https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}"/>
+</OpenSearchDescription>'''
+
+
+def fixture(name):
+    return (FIXTURES / name).read_bytes()
+
+
+def jpeg(w=60, h=80, value=120):
+    buf = io.BytesIO()
+    Image.new('L', (w, h), value).save(buf, 'JPEG')
+    return buf.getvalue()
+
+
+def webp(w=60, h=80, value=120, lossless=False):
+    buf = io.BytesIO()
+    Image.new('L', (w, h), value).save(buf, 'WEBP', lossless=lossless)
+    return buf.getvalue()
+
+
+def png(w=60, h=80, value=120):
+    buf = io.BytesIO()
+    Image.new('L', (w, h), value).save(buf, 'PNG')
+    return buf.getvalue()
+
+
+def bmp(w=60, h=80, value=120):
+    buf = io.BytesIO()
+    Image.new('L', (w, h), value).save(buf, 'BMP')
+    return buf.getvalue()
+
+
+def gif(w=60, h=80, value=120):
+    buf = io.BytesIO()
+    Image.new('L', (w, h), value).save(buf, 'GIF')
+    return buf.getvalue()
+
+
+def catalog(overrides, log=None):
+    def fetch(url, headers, method='GET', payload=None):
+        if log is not None:
+            log.append((url, dict(headers)))
+        for prefix, answer in overrides.items():
+            if url.startswith(prefix):
+                if callable(answer):
+                    if method != 'GET' or payload is not None:
+                        return answer(url, headers, method, payload)
+                    return answer(url, headers)
+                return answer
+        return 404, b'not found', {}
+    return fetch
+
+
+def tap_first_source(host):
+    for c in host.calls():
+        if c[0] == b'text' and int(c[2]) >= 52:
+            host.tap(int(c[1]) + 4, int(c[2]) + 8)
+            return
+
+
+def boot(net, locale='en', settings=None, dark=False, enter=True, occlusion=None, pattern=True):
+    work = Path(tempfile.mkdtemp(dir=TMP, prefix='opds-host-'))
+    (work / 'app').mkdir()
+    if settings is not None:
+        (work / 'app' / 'settings.txt').write_text(settings)
+    host = Host(ROOT, work, net=net, locale=locale, dark=dark, occlusion=occlusion, pattern=pattern)
+    if enter:
+        tap_first_source(host)
+    return host, work
+
+
+def settings_text(url=ROOT_URL, user=None, password=None, folder=None, log=None):
+    lines = [f'url={url}']
+    if user:
+        lines.append(f'user={user}')
+    if password:
+        lines.append(f'pass={password}')
+    if folder:
+        lines.append(f'folder={folder}')
+    if log:
+        lines.append(f'log={log}')
+    return '\n'.join(lines)
+
+
+def kinds(host):
+    return [str(c[0].decode()) if isinstance(c[0], bytes) else str(c[0]) for c in host.calls()]
+
+
+def image_sizes(host):
+    out = []
+    for c in host.calls():
+        if c[0] in (b'image', 'image') and c[4] is not None:
+            out.append((int(c[4][b'w']), int(c[4][b'h'])))
+    return out
+
+
+def setUpModule():
+    subprocess.run([sys.executable, str(ROOT / 'bundle.py')], check=True)
+
+
+class Browse(unittest.TestCase):
+    def test_home_lists_the_catalog(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
+        texts = host.texts()
+        self.assertTrue(any('Project Gutenberg' in t for t in texts), texts)
+        for label in ('Popular', 'Latest', 'Random'):
+            self.assertIn(label, texts)
+
+    def test_walks_shelf_then_book_and_back(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        texts = host.texts()
+        self.assertIn('Download', texts)
+        self.assertIn('Carroll, Lewis', ' '.join(texts))
+        self.assertIn('image', kinds(host))
+        host.key('back')
+        host.key('back')
+        host.key('back')
+        self.assertIn('Popular', host.texts())
+
+    def test_cover_takes_the_space_it_needs(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        sizes = image_sizes(host)
+        self.assertTrue(any(w >= 200 and h >= 300 for w, h in sizes), sizes)
+
+
+    def test_the_cover_opens_full_screen_and_closes(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        self.assertIn('Download', host.texts())
+        img = [c for c in host.calls() if c[0] == b'image'][0]
+        w, h = int(img[4][b'w']), int(img[4][b'h'])
+        cx, cy = int(img[2]) + w // 2, int(img[3]) + h // 2
+        host.tap(cx, cy)
+        self.assertNotIn('Download', host.texts())
+        self.assertGreater(image_sizes(host)[0][0], w)
+        host.tap(240, 400)
+        self.assertIn('Download', host.texts())
+        host.tap(cx, cy)
+        self.assertNotIn('Download', host.texts())
+        host.key('back')
+        self.assertIn('Download', host.texts())
+
+    def test_book_page_draws_the_cover_under_the_frame(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        images = [c for c in host.calls() if c[0] in (b'image', 'image')]
+        self.assertEqual(len(images), 2, [str(c) for c in images])
+        frame, cover = images[0], images[1]
+        self.assertEqual((int(frame[4][b'w']), int(frame[4][b'h'])), (300, 398))
+        self.assertFalse(frame[4][b'gray'], 'the frame is already grayscale')
+        win = (int(cover[2]), int(cover[3]), int(cover[4][b'w']), int(cover[4][b'h']))
+        self.assertGreater(win[2], 200, win)
+        self.assertGreater(win[3], 300, win)
+        self.assertLess(int(frame[2]), int(cover[2]), 'the frame is drawn under the cover')
+        self.assertLess(int(frame[3]), int(cover[3]), 'the frame is drawn under the cover')
+
+    def test_a_coverless_book_still_draws_the_book(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>No Cover Here</title><author><name>Ann Author</name></author>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        host, _ = boot(catalog({ROOT_URL: (200, list_feed, {})}))
+        host.tap_label('No Cover Here')
+        images = [c for c in host.calls() if c[0] in (b'image', 'image')]
+        self.assertEqual(len(images), 1, [str(c) for c in images])
+        self.assertEqual(host.images[str(images[0][1][b'key'])].mode, 'L')
+        self.assertIn('pattern', kinds(host), 'the placeholder fills the cover window')
+        self.assertIn('NC', ' '.join(host.texts()))
+
+    def test_the_constitution_book_page_opens(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_constitution.opds'), {}),
+            'https://www.gutenberg.org/cache/epub/5/pg5.cover.medium.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes))
+        rows = [(int(c[1]), int(c[2])) for c in host.calls()
+                if c[0] in (b'text', 'text') and c[3] == b'The United States Constitution' and int(c[2]) > 60]
+        self.assertTrue(rows, host.texts())
+        host.tap(rows[0][0] + 4, rows[0][1] + 8)
+        self.assertIn('Download', host.texts(), 'the book page opens')
+        sizes = [(int(c[4][b'w']), int(c[4][b'h'])) for c in host.calls()
+                 if c[0] in (b'image', 'image') and c[4] is not None]
+        self.assertTrue(sizes, 'the cover decodes on the book page')
+        host.key('back')
+        self.assertIn('The United States Constitution', host.texts(), 'and back returns to the feed')
+
+    def test_a_huge_gif_cover_is_not_decoded(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>Big Gif</title>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/gif" href="https://covers.example.com/big.gif"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/big.gif': (200, gif(300, 300), {}),
+        }
+        host, _ = boot(catalog(routes))
+        self.assertEqual(image_sizes(host), [], 'the 90000-pixel GIF is refused before the host')
+
+    def test_an_oversized_cover_body_is_rejected(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>Huge Cover</title>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/huge.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/huge.jpg': (200, b'\xff\xd8' + b'x' * (2 << 20), {}),
+        }
+        host, _ = boot(catalog(routes))
+        self.assertEqual(image_sizes(host), [], 'a 2 MB cover body is not decoded')
+        self.assertIn('Huge Cover', host.texts())
+
+    def test_a_book_page_opens_without_fonts_size(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.g.ctx.fonts.size = None
+        row = [c for c in host.calls() if c[0] in (b'text', 'text')
+               and (c[3].decode() if isinstance(c[3], bytes) else c[3]).startswith('Alice')
+               and int(c[2]) > 60]
+        host.tap(int(row[0][1]) + 4, int(row[0][2]) + 8)
+        self.assertIn('Download', host.texts(), 'the fallback fonts keep the page alive')
+
+    def test_book_list_shows_cover_thumbnails(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>A Covered Book</title><author><name>Ann Author</name></author>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/a.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/a.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes))
+        self.assertIn('image', kinds(host))
+
+    def test_long_press_scrolls_a_long_title(self):
+        long_title = 'The Extremely Long and Winding Title of a Book That Cannot Fit on One Line at All'
+        list_feed = ('<feed><title>Library</title><entry><title>' + long_title + '</title>'
+                     '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                     'href="https://books.example.com/a.epub"/></entry></feed>').encode()
+        host, _ = boot(catalog({ROOT_URL: (200, list_feed, {})}))
+        truncated = [t for t in host.texts() if t.endswith('…') and t.startswith('The Extremely')]
+        self.assertTrue(truncated, host.texts())
+        host.long_press_label(truncated[0])
+        seen = set()
+        for _ in range(30):
+            host.advance(400)
+            seen.update(host.texts())
+        self.assertTrue(any('Winding' in t for t in seen), sorted(seen))
+        host.tap(240, 700)
+        self.assertIn(truncated[0], host.texts())
+
+    def test_dark_mode_inverts_the_canvas(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}),
+                       settings=settings_text(ROOT_URL) + '\ntheme=dark')
+        calls = host.calls()
+        fills = [c for c in calls if c[0] in (b'rect', 'rect') and c[5] is not None and c[5][b'fill']]
+        self.assertTrue(fills, 'a filled background rect')
+        colors = [c[4][b'color'] for c in calls
+                  if c[0] in (b'text', 'text') and c[4] is not None and b'color' in c[4]]
+        self.assertTrue(any(int(v) == 0 for v in colors), colors)
+
+    def test_dark_mode_does_not_invert_covers(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>A Covered Book</title>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/a.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/a.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes), settings=settings_text(ROOT_URL) + '\ntheme=dark')
+        call = [c for c in host.calls() if c[0] in (b'image', 'image')][0]
+        x, y = int(call[2]), int(call[3])
+        w, h = int(call[4][b'w']), int(call[4][b'h'])
+        path = Path(tempfile.mkdtemp(dir=TMP)) / 'dark-cover.png'
+        host.screenshot(path)
+        shown = Image.open(path).crop((x, y, x + w, y + h))
+        expected = Image.open(io.BytesIO(jpeg())).convert('L').resize((w, h))
+        self.assertIsNone(ImageChops.difference(shown, expected).getbbox(), 'the cover is untouched')
+
+    def test_system_dark_mode_is_left_to_the_host(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}), dark=True)
+        calls = host.calls()
+        fills = [c for c in calls if c[0] in (b'rect', 'rect') and c[5] is not None and c[5][b'fill']]
+        full = [c for c in fills if int(c[3]) * int(c[4]) >= host.width * host.height]
+        self.assertFalse(full, 'the app must not invert on top of the host')
+        path = Path(tempfile.mkdtemp(dir=TMP)) / 'dark.png'
+        host.screenshot(path)
+        self.assertEqual(Image.open(path).getpixel((5, 5)), 0, 'the host inverts the frame')
+
+    def test_light_mode_overrides_a_dark_host(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}),
+                       settings=settings_text(ROOT_URL) + '\ntheme=light', dark=True)
+        path = Path(tempfile.mkdtemp(dir=TMP)) / 'light.png'
+        host.screenshot(path)
+        self.assertEqual(Image.open(path).getpixel((5, 5)), 255, 'an explicit light theme wins over the host')
+
+    def test_the_inverted_background_is_explicit_ink(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}),
+                       settings=settings_text(ROOT_URL) + '\ntheme=dark')
+        full = [c for c in host.calls()
+                if c[0] in (b'rect', 'rect') and c[5] is not None and c[5][b'fill']
+                and int(c[3]) * int(c[4]) >= host.width * host.height]
+        self.assertTrue(full, 'the inverted view paints a full background')
+        self.assertEqual(int(full[0][5][b'color']), 15, 'the background is explicit ink, not a device default')
+
+    def test_a_non_opds_page_explains_itself(self):
+        login = b'<html><head><title>Login</title><body>Please log in'
+        host, _ = boot(catalog({ROOT_URL: (200, login, {})}), enter=False)
+        tap_first_source(host)
+        self.assertIn('This address is not an OPDS catalog', host.texts())
+
+    def test_empty_catalog_is_friendly(self):
+        host, _ = boot(catalog({ROOT_URL: (200, b'<feed><title>Empty shelf</title></feed>', {})}))
+        texts = host.texts()
+        self.assertIn('Empty shelf', texts)
+
+    def test_malformed_feed_shows_an_error(self):
+        host, _ = boot(catalog({ROOT_URL: (200, b'<feed><entry>broken', {})}))
+        texts = host.texts()
+        self.assertIn('This address is not an OPDS catalog', texts)
+        self.assertIn('Try again', texts)
+
+    def test_network_error_can_retry(self):
+        count = {'n': 0}
+
+        def flaky(url, headers):
+            count['n'] += 1
+            if count['n'] == 1:
+                return 500, b'boom', {}
+            return 200, fixture('gutenberg_root.opds'), {}
+
+        host, _ = boot(catalog({ROOT_URL: flaky}))
+        self.assertTrue(any('Error' in t for t in host.texts()), host.texts())
+        host.tap_label('Try again')
+        self.assertIn('Popular', host.texts())
+
+    def test_failed_search_explains_itself(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, OSD, {}),
+            SEARCH_URL: (500, b'no', {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        self.assertTrue(any('Error' in t for t in host.texts()), host.texts())
+
+    def test_failed_download_leaves_no_partial_file(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (404, b'missing', {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        self.assertIn('Download failed', host.texts())
+        self.assertEqual(list((work / 'user' / 'Downloads').iterdir()), [])
+
+    def test_search_keeps_the_open_catalog_file(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, fixture('osd_books.xml'), {}),
+            SEARCH_URL: (200, fixture('library.opds'), {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Gutenberg')
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        files = sorted(p.name for p in (work / 'app').glob('*.tmp'))
+        self.assertIn('search.tmp', files)
+        self.assertIn('feed1.tmp', files, 'the open catalog keeps its own file')
+
+    def test_search_results_page_locally(self):
+        entries = ''.join(
+            f'<entry><title>Found {i}</title>'
+            '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+            f'href="https://books.example.com/{i}.epub"/></entry>' for i in range(1, 20))
+        feed = f'<feed xmlns="http://www.w3.org/2005/Atom"><title>Search</title>{entries}</feed>'.encode()
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, OSD, {}),
+            SEARCH_URL: (200, feed, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        self.assertIn('Found 1', host.texts())
+        self.assertNotIn('Found 8', host.texts())
+        host.tap_label('Next')
+        self.assertIn('Found 8', host.texts(), 'the next local page is reachable')
+
+    def test_every_source_is_reachable(self):
+        urls = [f'https://src{i}.example/opds/' for i in range(1, 10)]
+        stored = 'v=2\nactive=1\nfolder=Downloads\n' + ''.join(
+            f's.{i}.name=Source {i}\ns.{i}.url={url}\n' for i, url in enumerate(urls, 1))
+        log = []
+        routes = {url: (200, fixture('gutenberg_root.opds'), {}) for url in urls}
+        host, _ = boot(catalog(routes, log), settings=stored, enter=False)
+        self.assertIn('Source 8', host.texts())
+        self.assertNotIn('Source 9', host.texts())
+        host.tap_label('1/2')
+        self.assertIn('Source 9', host.texts())
+        host.tap_label('Source 9')
+        self.assertTrue(any(u.startswith(urls[8]) for u, _ in log), log)
+        host.key('back')
+        host.tap_label('Settings')
+        self.assertIn('Source 4', host.texts())
+        self.assertNotIn('Source 5', host.texts())
+        host.tap_label('1/3')
+        self.assertIn('Source 5', host.texts(), 'later sources can still be edited')
+
+    def test_the_source_cap_hides_add(self):
+        stored = 'v=2\nactive=1\nfolder=Downloads\n' + ''.join(
+            f's.{i}.name=Source {i}\ns.{i}.url=https://src{i}.example/opds/\n' for i in range(1, 65))
+        host, _ = boot(catalog({}), settings=stored, enter=False)
+        host.tap_label('Settings')
+        self.assertNotIn('Add source', host.texts(), 'the cap matches what the store reloads')
+
+    def test_search_discovers_the_server_template_and_shows_covers(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, OSD, {}),
+            SEARCH_URL: (200, SEARCH_FEED, {}),
+            'https://covers.example.com/1.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        texts = host.texts()
+        self.assertIn('Alice in Wonderland', texts)
+        self.assertIn('Lewis Carroll', texts)
+        self.assertIn('Go Ask Alice', texts)
+        self.assertTrue(any('alice' in t for t in texts), 'the query stays visible')
+        self.assertIn('image', kinds(host))
+
+    def test_search_results_navigate_and_come_back(self):
+        search_feed = b'''<feed xmlns="http://www.w3.org/2005/Atom"><title>Search: alice</title>
+<entry><title>More Alice</title>
+<link rel="subsection" type="application/atom+xml" href="https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads"/>
+</entry>
+<entry><title>Alice in Wonderland</title><author><name>Lewis Carroll</name></author>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/1.epub"/>
+</entry></feed>'''
+        nav_feed = (b'<feed><title>Alice Shelf</title><entry><title>Alice Book</title>'
+                    b'<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                    b'href="https://books.example.com/2.epub"/></entry></feed>')
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, OSD, {}),
+            SEARCH_URL: (200, search_feed, {}),
+            SHELF_URL: (200, nav_feed, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        host.tap_label('More Alice')
+        self.assertIn('Alice Shelf', host.texts(), 'a navigation entry opens its feed')
+        host.key('back')
+        self.assertIn('More Alice', host.texts(), 'back returns to the search results')
+        self.assertTrue(any('alice' in t for t in host.texts()), 'the query is restored')
+        host.tap_label('Alice in Wonderland')
+        self.assertIn('Download', host.texts())
+        host.key('back')
+        self.assertIn('More Alice', host.texts(), 'back from a book returns to the search results')
+        host.key('back')
+        self.assertIn('Project Gutenberg', host.texts())
+
+    def test_retry_reopens_the_feed_that_failed(self):
+        attempts = []
+
+        def shelf(url, headers):
+            attempts.append(url)
+            if len(attempts) == 1:
+                return 500, b'boom', {}
+            return 200, b'<feed><title>Shelf Again</title></feed>', {}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: shelf,
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        self.assertIn('Try again', host.texts())
+        host.tap_label('Try again')
+        self.assertIn('Shelf Again', host.texts())
+        self.assertEqual(attempts, [SHELF_URL, SHELF_URL])
+
+    def test_a_slow_response_after_back_is_ignored(self):
+        holder = {'fired': False, 'error': None}
+
+        def slow(url, headers):
+            host = holder.get('host')
+            if host is not None:
+                try:
+                    host.fire('key', 'up', key='back')
+                    holder['fired'] = True
+                except Exception as err:
+                    holder['error'] = err
+            return 200, fixture('gutenberg_search.opds'), {}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: slow,
+        }
+        host, _ = boot(catalog(routes))
+        holder['host'] = host
+        host.tap_label('Popular')
+        if not holder['fired']:
+            self.skipTest(f'cannot re-enter the app from the net stub: {holder["error"]}')
+        texts = host.texts()
+        self.assertIn('Project Gutenberg', texts)
+        self.assertNotIn('Books: alice', texts, 'the late response must not replace the feed')
+
+    def test_the_shelf_loader_fills_the_view(self):
+        holder, seen = {}, {}
+
+        def slow(url, headers):
+            host = holder['host']
+            host.draw()
+            seen['calls'] = host.calls()
+            return 200, fixture('gutenberg_search.opds'), {}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: slow,
+        }
+        host, _ = boot(catalog(routes))
+        holder['host'] = host
+        try:
+            host.tap_label('Popular')
+        except Exception as err:
+            self.skipTest(f'cannot re-enter the app from the net stub: {err}')
+        labels = [c for c in seen['calls'] if c[0] == b'text' and c[3] == 'Loading…'.encode()]
+        self.assertEqual(len(labels), 1, 'only the full-view loader is drawn')
+        self.assertLess(int(labels[0][2]), 600, 'the loader sits in the middle, not the footer')
+
+    def test_basic_auth_is_sent_and_a_401_is_explained(self):
+        log = []
+        good = catalog({CALIBRE_URL: (200, fixture('gutenberg_root.opds'), {})}, log)
+        host, _ = boot(good, settings=settings_text(CALIBRE_URL, 'dylan', 'secret'))
+        self.assertIn('Popular', host.texts())
+        auth = [h.get('Authorization') for u, h in log if u.startswith(CALIBRE_URL)][0]
+        self.assertEqual(auth, 'Basic ' + base64.b64encode(b'dylan:secret').decode())
+
+        host2, _ = boot(catalog({CALIBRE_URL: (401, b'', {})}),
+                        settings=settings_text(CALIBRE_URL, 'dylan', 'wrong'))
+        self.assertIn('Wrong user name or password', host2.texts())
+
+    def test_download_writes_to_the_chosen_folder(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].read_bytes(), payload)
+        self.assertTrue(any('Saved' in t for t in host.texts()))
+        panel = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']
+                 and c[5][b'color'] == 0]
+        self.assertTrue(panel, 'the notification has a paper background')
+        border = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None
+                  and c[5][b'line_width'] == 3]
+        self.assertTrue(border, 'the notification has a border')
+        host.advance(3000)
+        self.assertFalse(any('Saved' in t for t in host.texts()))
+        self.assertTrue(saved[0].name.endswith('.epub'))
+
+    def test_a_notification_slides_in(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, b'PK\x03\x04' + b'epub data ' * 200, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+
+        def note_y():
+            for c in host.calls():
+                if c[0] == b'text' and b'Saved' in c[3]:
+                    return int(c[2])
+
+        first = note_y()
+        host.advance(120)
+        host.draw()
+        self.assertGreater(note_y(), first)
+
+    def test_downloading_an_existing_file_asks_first(self):
+        first = b'PK\x03\x04' + b'one ' * 300
+        second = b'PK\x03\x04' + b'two ' * 400
+        served = {'body': first}
+
+        def epub(url, headers):
+            return 200, served['body'], {}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: epub,
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(saved[0].read_bytes(), first)
+
+        served['body'] = second
+        host.tap_label('Download')
+        self.assertIn('Redownload', ' '.join(host.texts()))
+        host.tap_label('No')
+        self.assertEqual(saved[0].read_bytes(), first, 'No leaves the file alone')
+
+        host.tap_label('Download')
+        host.tap_label('Yes')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, 'Yes replaces the file')
+        self.assertEqual(saved[0].read_bytes(), second)
+
+    def test_a_notification_can_be_tapped_away(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, b'PK\x03\x04' + b'epub data ' * 200, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        label = [c for c in host.calls() if c[0] == b'text' and b'Saved' in c[3]][0]
+        host.tap(int(label[1]) + 2, int(label[2]) + 2)
+        self.assertFalse(any('Saved' in t for t in host.texts()))
+
+    def test_downloads_every_supported_file_type(self):
+        cases = [
+            ('application/epub+zip', '.epub', b'PK\x03\x04' + b'epub data'),
+            ('application/pdf', '.pdf', b'%PDF-1.4\n1 0 obj\n'),
+            ('text/plain', '.txt', b'plain text\n'),
+            ('text/html', '.html', b'<html><body>hi</body></html>'),
+            ('application/x-mobipocket-ebook', '.mobi', b'BOOKMOBI' + b'\0' * 20),
+            ('application/vnd.amazon.ebook', '.azw', b'BOOKMOBI' + b'\1' * 20),
+            ('application/x-fictionbook+xml', '.fb2', b'<FictionBook/>'),
+            ('application/vnd.comicbook+zip', '.cbz', b'PK\x03\x04' + b'comic'),
+            ('application/x-djvu', '.djvu', b'AT&TFORM' + b'\0' * 20),
+            ('application/rtf', '.rtf', b'{\\rtf1 hello}'),
+        ]
+        for i, (mime, ext, payload) in enumerate(cases):
+            url = f'https://books.example.com/file{i}'
+            title = f'Type {i}'
+            feed = ('<feed><title>Types</title><entry>'
+                    f'<title>{title}</title>'
+                    f'<link rel="http://opds-spec.org/acquisition" type="{mime}" href="{url}"/>'
+                    '</entry></feed>').encode()
+            host, work = boot(catalog({ROOT_URL: (200, feed, {}), url: (200, payload, {})}))
+            host.tap_label(title)
+            host.tap_label('Download')
+            saved = list((work / 'user' / 'Downloads').iterdir())
+            self.assertEqual(len(saved), 1, (mime, saved, host.texts()))
+            self.assertEqual(saved[0].suffix, ext, mime)
+            self.assertEqual(saved[0].read_bytes(), payload, mime)
+
+    def test_octet_stream_falls_back_to_the_url_extension(self):
+        url = 'https://books.example.com/book.fb2'
+        payload = b'<FictionBook/>'
+        feed = ('<feed><title>Types</title><entry><title>Fallback Book</title>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/octet-stream" '
+                f'href="{url}"/></entry></feed>').encode()
+        host, work = boot(catalog({ROOT_URL: (200, feed, {}), url: (200, payload, {})}))
+        host.tap_label('Fallback Book')
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(saved[0].suffix, '.fb2')
+        self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_a_redirected_download_saves_the_real_file(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 400
+        real = 'https://cdn.example.com/alice.epub'
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (302, b'<html>moved</html>', {'Location': real}),
+            real: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_an_html_error_page_is_not_saved_as_a_book(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, b'<!DOCTYPE HTML><html><title>302 Found</title></html>', {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        self.assertIn('Download failed', host.texts())
+        self.assertEqual(list((work / 'user' / 'Downloads').iterdir()), [])
+
+    def test_download_in_range_parts(self):
+        payload = b'PK' + bytes(range(256)) * 2048
+        part = 65536
+
+        def ranged(url, headers):
+            r = headers.get('Range')
+            if not r:
+                return 200, payload, {}
+            a, b = r.replace('bytes=', '').split('-')
+            a, b = int(a), min(int(b), len(payload) - 1)
+            return 206, payload[a:b + 1], {'content-range': f'bytes {a}-{b}/{len(payload)}'}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: ranged,
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_download_survives_the_host_body_cap(self):
+        payload = b'PK' + bytes(range(256)) * 1200
+
+        def ranged(url, headers):
+            r = headers.get('Range')
+            if not r:
+                return 200, payload, {}
+            a, b = r.replace('bytes=', '').split('-')
+            a, b = int(a), min(int(b), len(payload) - 1)
+            return 206, payload[a:b + 1], {'content-range': f'bytes {a}-{b}/{len(payload)}'}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: ranged,
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_a_truncated_whole_file_download_is_refused(self):
+        payload = b'PK' + b'x' * 300000
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        self.assertIn('Download failed', host.texts())
+        self.assertEqual(list((work / 'user' / 'Downloads').iterdir()), [])
+
+    def test_settings_edit_a_source(self):
+        log = []
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            CALIBRE_URL: (200, fixture('gutenberg_root.opds'), {}),
+        }
+        host, work = boot(catalog(routes, log))
+        host.tap_label('Settings')
+        host.tap_label('Edit')
+        host.tap_label(ROOT_URL)
+        self.assertEqual(host.initial_text(), ROOT_URL)
+        host.type_text(CALIBRE_URL)
+        host.key('back')
+        host.key('back')
+        self.assertTrue(any(u.startswith(CALIBRE_URL) for u, _ in log), log)
+        self.assertIn(CALIBRE_URL, (work / 'app' / 'settings.txt').read_text())
+
+    def test_two_sources_and_switching(self):
+        stored = ('v=2\nactive=1\nfolder=Downloads\ns.1.name=First\ns.1.url=' + ROOT_URL +
+                  '\ns.2.name=Second\ns.2.url=' + CALIBRE_URL + '\n')
+        log = []
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            CALIBRE_URL: (200, fixture('gutenberg_book.opds'), {}),
+        }
+        host, work = boot(catalog(routes, log), settings=stored, enter=False)
+        self.assertIn('First', host.texts())
+        self.assertIn('Second', host.texts())
+        host.tap_label('Second')
+        self.assertTrue(any(u.startswith(CALIBRE_URL) for u, _ in log), log)
+        self.assertIn("Alice's Adventures in Wonderland", host.texts())
+        self.assertIn('active=2', (work / 'app' / 'settings.txt').read_text(), 'the choice is saved')
+        host.key('back')
+        self.assertIn('First', host.texts())
+        self.assertIn('Second', host.texts())
+        host.tap_label('First')
+        self.assertTrue(any(u.startswith(ROOT_URL) for u, _ in log), log)
+
+    def test_two_real_catalogs_stay_listed(self):
+        stored = ('v=2\nactive=1\nfolder=Downloads\ns.1.name=Gutenberg\ns.1.url=' + ROOT_URL +
+                  '\ns.2.name=Wolne\ns.2.url=' + WOLNE_URL + '\n')
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            WOLNE_URL: (200, fixture('wolne.opds'), {}),
+        }
+        host, _ = boot(catalog(routes), settings=stored, enter=False)
+        texts = host.texts()
+        self.assertIn('Gutenberg', texts)
+        self.assertIn('Wolne', texts)
+        host.tap_label('Wolne')
+        self.assertIn('Wolne Lektury', host.texts())
+        host.key('back')
+        texts = host.texts()
+        self.assertIn('Gutenberg', texts)
+        self.assertIn('Wolne', texts)
+        host.tap_label('Gutenberg')
+        self.assertIn('Project Gutenberg', host.texts())
+
+    def test_adding_a_source_applies_when_selected(self):
+        log = []
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            WOLNE_URL: (200, fixture('wolne.opds'), {}),
+        }
+        host, _ = boot(catalog(routes, log), enter=False)
+        host.tap_label('Settings')
+        host.tap_label('Add source')
+        host.tap_label('Catalog address')
+        host.type_text(WOLNE_URL)
+        host.key('back')
+        self.assertIn('New source', host.texts())
+        host.key('back')
+        host.tap_label('New source')
+        self.assertTrue(any(u.startswith(WOLNE_URL) for u, _ in log), log)
+        self.assertIn('Wolne Lektury', host.texts())
+
+    def test_a_feed_bigger_than_the_host_body_cap_parses(self):
+        parts = ['<feed><title>Big</title>']
+        for i in range(1, 70):
+            parts.append('<entry><title>Book %d</title><content>%s</content>'
+                         '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                         'href="https://books.example.com/%d.epub"/></entry>' % (i, 'x' * 2500, i))
+        parts.append('</feed>')
+        big = ''.join(parts).encode()
+        self.assertGreater(len(big), 131072)
+        host, _ = boot(catalog({ROOT_URL: (200, big, {})}))
+        texts = host.texts()
+        self.assertIn('Book 1', texts)
+        self.assertFalse(any(t.startswith('Error') for t in texts), texts)
+
+    def test_a_huge_feed_pages_instead_of_failing(self):
+        parts = ['<feed><title>Huge</title>']
+        for i in range(1, 401):
+            parts.append('<entry><title>Book %d</title><content>%s</content></entry>' % (i, 'x' * 2500))
+        parts.append('</feed>')
+        host, _ = boot(catalog({ROOT_URL: (200, ''.join(parts).encode(), {})}))
+        texts = host.texts()
+        self.assertIn('Book 1', texts)
+        self.assertIn('Next', texts)
+        self.assertIn('1/', ' '.join(texts))
+        self.assertEqual(host.longtask[0], 'start', 'long work announces itself')
+        self.assertEqual(host.longtask[-1], 'stop', 'and releases the watchdog')
+        self.assertGreater(host.longtask.count('feed'), 1, 'the scan feeds the watchdog as it goes')
+        host.tap_label('Next')
+        self.assertIn('Book 8', host.texts())
+        self.assertNotIn('Book 1', host.texts())
+        host.tap_label('Previous')
+        self.assertIn('Book 1', host.texts())
+
+    def test_a_download_with_logging_exports_a_log(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 400
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes), settings=settings_text(ROOT_URL, log='debug'))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        self.assertEqual(len(list((work / 'user' / 'Downloads').iterdir())), 1)
+        host.key('back')
+        host.tap_label('Settings')
+        host.tap_label('Diagnostics')
+        self.assertIn('DEBUG', host.texts())
+        host.tap_label('Export logs')
+        logfile = work / 'app' / 'opdsbrowser.log'
+        self.assertTrue(logfile.exists())
+        text = logfile.read_text()
+        self.assertIn('net', text)
+        self.assertIn(EPUB_URL, text)
+
+    def test_swiping_the_shelf_pages(self):
+        parts = ['<feed><title>Long</title>']
+        for i in range(1, 30):
+            parts.append(
+                f'<entry><title>Book {i}</title>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                f'href="https://books.example.com/{i}.epub"/></entry>'
+            )
+        parts.append('</feed>')
+        host, _ = boot(catalog({ROOT_URL: (200, ''.join(parts).encode(), {})}))
+        self.assertIn('Book 1', host.texts())
+        host.fire('pointer', 'down', 240, 500)
+        host.fire('pointer', 'up', 240, 240, 'swipe')
+        host.draw()
+        self.assertIn('Book 8', host.texts())
+        self.assertNotIn('Book 1', host.texts())
+        host.fire('pointer', 'down', 240, 240)
+        host.fire('pointer', 'up', 240, 500, 'swipe')
+        host.draw()
+        self.assertIn('Book 1', host.texts())
+
+    def test_a_long_description_scrolls(self):
+        summary = ' '.join(f'line{i}' for i in range(900))
+        feed = ('<feed><title>Shelf</title><entry><title>Long Book</title>'
+                '<author><name>A. Author</name></author>'
+                f'<content type="text">{summary}</content>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/></entry></feed>').encode()
+        host, _ = boot(catalog({ROOT_URL: (200, feed, {})}))
+        host.tap_label('Long Book')
+        before = host.texts()
+        host.fire('pointer', 'down', 240, 500)
+        host.fire('pointer', 'up', 240, 300, 'swipe')
+        host.draw()
+        self.assertNotEqual(before, host.texts(), 'the description moved')
+        for _ in range(20):
+            host.fire('pointer', 'down', 240, 600)
+            host.fire('pointer', 'up', 240, 100, 'swipe')
+            host.draw()
+        self.assertIn('Download', host.texts(), 'still on the book screen')
+
+    def test_duplicate_titles_show_their_edition_id(self):
+        feed = ('<feed><title>Dupes</title>'
+                '<entry><title>Alice</title><id>https://www.gutenberg.org/ebooks/11.opds</id>'
+                '<link rel="subsection" type="application/atom+xml" href="/ebooks/11.opds"/></entry>'
+                '<entry><title>Alice</title><id>https://www.gutenberg.org/ebooks/928.opds</id>'
+                '<link rel="subsection" type="application/atom+xml" href="/ebooks/928.opds"/></entry>'
+                '<entry><title>Unique</title><id>https://www.gutenberg.org/ebooks/7.opds</id>'
+                '<link rel="subsection" type="application/atom+xml" href="/ebooks/7.opds"/></entry>'
+                '</feed>').encode()
+        host, _ = boot(catalog({ROOT_URL: (200, feed, {})}))
+        texts = host.texts()
+        self.assertIn('#11', texts)
+        self.assertIn('#928', texts)
+        self.assertFalse(any('#7' in t for t in texts))
+
+    def test_halftone_banding_is_used_when_available(self):
+        routes = {ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}
+        host, _ = boot(catalog(routes))
+        self.assertGreater(kinds(host).count('pattern'), 0)
+        plain, _ = boot(catalog(routes), pattern=False)
+        self.assertEqual(kinds(plain).count('pattern'), 0)
+
+    def test_shell_occlusion_shifts_content_and_taps(self):
+        routes = {ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}
+        plain, _ = boot(catalog(routes), enter=False)
+        inset, _ = boot(catalog(routes), enter=False, occlusion={'top': 20, 'left': 10})
+
+        def pos(host, label):
+            for c in host.calls():
+                if c[0] == b'text' and c[3] == label.encode():
+                    return int(c[1]), int(c[2])
+
+        px, py = pos(plain, 'OPDS Browser')
+        ix, iy = pos(inset, 'OPDS Browser')
+        self.assertEqual((ix, iy), (px + 10, py + 20))
+        inset.tap_label('Settings')
+        self.assertIn('Sources', inset.texts())
+
+    def test_right_and_bottom_occlusion_stays_inside(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+        }
+        right, bottom = 40, 50
+        host, _ = boot(catalog(routes), enter=False, occlusion={'right': right, 'bottom': bottom})
+        width, height = 480 - right, 800 - bottom
+
+        def outside(c):
+            kind = c[0]
+            if kind in (b'rect', b'pattern'):
+                x, y, w, h = (int(c[i]) for i in range(1, 5))
+                return x < 0 or y < 0 or x + w > width or y + h > height
+            if kind == b'line':
+                x1, y1, x2, y2 = (int(c[i]) for i in range(1, 5))
+                return min(x1, x2) < 0 or min(y1, y2) < 0 or max(x1, x2) > width or max(y1, y2) > height
+            if kind == b'text':
+                return int(c[1]) < 0 or int(c[2]) < 0 or int(c[1]) > width or int(c[2]) > height
+            if kind == b'image':
+                x, y, opts = int(c[2]), int(c[3]), c[4]
+                return x < 0 or y < 0 or x + int(opts[b'w']) > width or y + int(opts[b'h']) > height
+            if kind == b'circle':
+                x, y, r = int(c[1]), int(c[2]), int(c[3])
+                return x - r < 0 or y - r < 0 or x + r > width or y + r > height
+            return False
+
+        def inside(where):
+            bad = [c for c in host.calls() if outside(c)]
+            self.assertEqual(bad, [], where)
+
+        inside('home')
+        tap_first_source(host)
+        inside('feed')
+        host.tap_label('Popular')
+        inside('shelf')
+        host.tap_label("Alice's Adventures in Wonderland")
+        inside('book page')
+        host.key('back')
+        host.key('back')
+        host.tap_label('Settings')
+        inside('settings')
+
+    def test_a_webp_cover_falls_back_to_the_og_jpeg(self):
+        uuid = '89918438-a875-42e1-bad3-e1e9c56226ad'
+        feed = ('<feed><title>CWA</title><entry><title>Session Book</title>'
+                f'<id>urn:uuid:{uuid}</id>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://calibre.example.com/opds/cover/7"/></entry></feed>').encode()
+        real = jpeg(64, 48)
+        seen = []
+
+        def cwa(url, headers, method='GET', payload=None):
+            seen.append((url, method, payload))
+            if url == 'https://calibre.example.com/login' and method == 'GET':
+                return 200, b'<input type="hidden" name="csrf_token" value="tok123">', {
+                    'set-cookie': 'session=anon; Path=/; HttpOnly'
+                }
+            if url == 'https://calibre.example.com/login' and method == 'POST':
+                return 302, b'', {'set-cookie': 'remember_token=r1; Path=/; HttpOnly'}
+            if url == 'https://calibre.example.com/cover/7/og':
+                if 'session=auth' in (headers.get('Cookie') or ''):
+                    return 200, real, {'content-type': 'image/jpeg'}
+                return 302, b'', {'Location': '/login'}
+            return 200, webp(lossless=True), {'content-type': 'image/webp'}
+
+        def library(url, headers, method='GET', payload=None):
+            return 200, feed, {'set-cookie': 'session=auth; Path=/; HttpOnly'}
+
+        routes = {
+            'https://calibre.example.com/opds/cover/7': cwa,
+            'https://calibre.example.com/login': cwa,
+            'https://calibre.example.com/cover/7/og': cwa,
+            CALIBRE_URL: library,
+        }
+        host, work = boot(catalog(routes), settings=settings_text(CALIBRE_URL, 'u', 'p'))
+        self.assertIn('Session Book', host.texts())
+        self.assertEqual(kinds(host).count('image'), 1)
+        posts = [x for x in seen if x[1] == 'POST']
+        self.assertEqual(len(posts), 1)
+        self.assertIn(b'csrf_token=tok123', posts[0][2])
+        cached = list((work / 'app').glob('cover_*_7.png'))
+        self.assertEqual(len(cached), 1, 'the cover is cached under its origin key')
+
+        again_log = []
+        again_routes = {
+            'https://calibre.example.com/opds/cover/7': (200, webp(lossless=True), {}),
+            'https://calibre.example.com/login': (503, b'', {}),
+            CALIBRE_URL: (200, feed, {}),
+        }
+        again = Host(ROOT, work, net=catalog(again_routes, again_log))
+        tap_first_source(again)
+        self.assertEqual(kinds(again).count('image'), 1)
+        again.tap_label('Settings')
+        again.tap_label('Diagnostics')
+        again.tap_label('Cover cache')
+        self.assertEqual(list((work / 'app').glob('cover_*.png')), [])
+        again.key('back')
+        again.key('back')
+        again.tap_label('Session Book')
+        covers = [u for u, _ in again_log if u == 'https://calibre.example.com/opds/cover/7']
+        self.assertEqual(len(covers), 2, 'a cleared cache is fetched again')
+
+    def test_credentials_stay_on_the_source_host(self):
+        feed = ('<feed><title>Lib</title><entry><title>Far Cover</title>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://covers.example.com/cover/7"/></entry></feed>').encode()
+        seen = []
+
+        def far(url, headers, method='GET', payload=None):
+            seen.append(dict(headers))
+            return 200, webp(lossless=True), {'content-type': 'image/webp'}
+
+        routes = {CALIBRE_URL: (200, feed, {}), 'https://covers.example.com': far}
+        host, _ = boot(catalog(routes), settings=settings_text(CALIBRE_URL, 'u', 'p'))
+        host.tap_label('Far Cover')
+        self.assertTrue(seen, 'the cover host was contacted')
+        for headers in seen:
+            self.assertNotIn('Authorization', headers)
+            self.assertFalse(headers.get('Cookie'))
+
+    def test_a_big_webp_cover_prefers_the_small_variant(self):
+        feed = ('<feed><title>CWA</title><entry><title>Small Book</title>'
+                '<id>urn:uuid:11111111-2222-3333-4444-555555555555</id>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://calibre.example.com/opds/cover/7"/></entry></feed>').encode()
+        big = webp(340, 510)
+        small = webp(140, 140)
+        seen = []
+
+        def cwa(url, headers, method='GET', payload=None):
+            seen.append(url)
+            if url == 'https://calibre.example.com/login' and method == 'GET':
+                return 200, b'<input type="hidden" name="csrf_token" value="tok">', {
+                    'set-cookie': 'session=anon; Path=/; HttpOnly'
+                }
+            if url == 'https://calibre.example.com/login' and method == 'POST':
+                return 302, b'', {'set-cookie': 'remember_token=r1; Path=/; HttpOnly'}
+            if url == 'https://calibre.example.com/cover/7/sm':
+                if 'session=auth' in (headers.get('Cookie') or ''):
+                    return 200, small, {'content-type': 'image/webp'}
+                return 302, b'', {'Location': '/login'}
+            if url == 'https://calibre.example.com/opds/cover/7':
+                return 200, big, {'content-type': 'image/webp'}
+            return 404, b'not found', {}
+
+        def library(url, headers, method='GET', payload=None):
+            return 200, feed, {'set-cookie': 'session=auth; Path=/; HttpOnly'}
+
+        routes = {
+            'https://calibre.example.com/opds/cover/7': cwa,
+            'https://calibre.example.com/cover/7/sm': cwa,
+            'https://calibre.example.com/login': cwa,
+            CALIBRE_URL: library,
+        }
+        host, work = boot(catalog(routes), settings=settings_text(CALIBRE_URL, 'u', 'p'))
+        self.assertIn('Small Book', host.texts())
+        self.assertEqual(kinds(host).count('image'), 1, 'the small webp cover decodes')
+        self.assertIn('https://calibre.example.com/cover/7/sm', seen)
+        self.assertNotIn('https://calibre.example.com/cover/7/og', seen, 'the big original is not needed')
+        self.assertEqual(len(list((work / 'app').glob('cover_*_7.png'))), 1, 'the cover is cached')
+
+    def test_a_loaded_cover_is_not_fetched_again(self):
+        log = []
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes, log))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.key('back')
+        host.tap_label("Alice's Adventures in Wonderland")
+        covers = [u for u, _ in log if u == COVER_URL]
+        self.assertEqual(len(covers), 1, 'the memory cache is reused')
+
+    def test_evicted_covers_are_fetched_again(self):
+        log = []
+        parts = ['<feed><title>Shelf</title>']
+        routes = {}
+        for i in range(1, 22):
+            url = f'https://covers.example.com/{i}.jpg'
+            routes[url] = (200, jpeg(), {})
+            parts.append(f'<entry><title>Book {i}</title>'
+                         '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                         f'href="https://books.example.com/{i}.epub"/>'
+                         f'<link rel="http://opds-spec.org/image" type="image/jpeg" href="{url}"/></entry>')
+        parts.append('</feed>')
+        routes[ROOT_URL] = (200, ''.join(parts).encode(), {})
+        host, _ = boot(catalog(routes, log))
+        host.fire('pointer', 'down', 240, 500)
+        host.fire('pointer', 'up', 240, 240, 'swipe')
+        host.draw()
+        host.fire('pointer', 'down', 240, 240)
+        host.fire('pointer', 'up', 240, 500, 'swipe')
+        host.draw()
+        first = [u for u, _ in log if u == 'https://covers.example.com/1.jpg']
+        self.assertEqual(len(first), 2, 'the evicted cover is fetched again')
+
+    def test_every_cover_format_renders_or_skips_cleanly(self):
+        formats = [
+            ('JPEG Book', 'j1.jpg', jpeg()),
+            ('PNG Book', 'p1.png', png()),
+            ('BMP Book', 'b1.bmp', bmp()),
+            ('GIF Book', 'g1.gif', gif()),
+            ('WEBP Book', 'w1.webp', webp()),
+            ('SVG Book', 's1.svg', b'<svg xmlns="http://www.w3.org/2000/svg"/>'),
+        ]
+        entries, routes = [], {}
+        for i, (title, name, body) in enumerate(formats, 1):
+            url = f'https://covers.example.com/{name}'
+            routes[url] = (200, body, {})
+            entries.append(f'<entry><title>{title}</title>'
+                           '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                           f'href="https://books.example.com/{i}.epub"/>'
+                           f'<link rel="http://opds-spec.org/image" type="image/jpeg" href="{url}"/></entry>')
+        feed = ('<feed><title>Formats</title>' + ''.join(entries) + '</feed>').encode()
+        routes[ROOT_URL] = (200, feed, {})
+        host, _ = boot(catalog(routes))
+        texts = host.texts()
+        for title, _, _ in formats:
+            self.assertIn(title, texts)
+        self.assertEqual(kinds(host).count('image'), 5)
+
+    def test_a_webp_cover_decodes_in_lua(self):
+        feed = ('<feed><title>Mixed</title>'
+                '<entry><title>Webp Book</title>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/webp" '
+                'href="https://covers.example.com/1.webp"/></entry>'
+                '<entry><title>Jpeg Book</title>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/2.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://covers.example.com/2.jpg"/></entry>'
+                '</feed>').encode()
+        routes = {
+            ROOT_URL: (200, feed, {}),
+            'https://covers.example.com/1.webp': (200, webp(), {}),
+            'https://covers.example.com/2.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes))
+        self.assertIn('Webp Book', host.texts())
+        self.assertIn('Jpeg Book', host.texts())
+        self.assertEqual(kinds(host).count('image'), 2)
+
+    def test_arabic_mirrors_the_layout(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}),
+                       locale='ar', enter=False)
+        texts = host.texts()
+        self.assertIn('متصفح OPDS', texts)
+        self.assertIn('الإعدادات', texts)
+
+        def pos(label):
+            for c in host.calls():
+                if c[0] == b'text' and c[3] == label.encode():
+                    return int(c[1]), int(c[2])
+
+        title_x, _ = pos('متصفح OPDS')
+        settings_x, _ = pos('الإعدادات')
+        self.assertLess(settings_x, 150)
+        self.assertGreater(title_x, 250)
+        host.tap_label('الإعدادات')
+        self.assertIn('المصادر', host.texts())
+        host.key('back')
+        host.tap_label('www.gutenberg.org')
+        self.assertIn('‹', host.texts())
+
+    def test_switching_language_redraws_in_place(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
+        host.tap_label('Settings')
+        at = [c for c in host.calls() if c[0] == b'text' and c[3] == b'Language'][0]
+        pos = (int(at[1]) + 4, int(at[2]) + 8)
+        for _ in range(6):
+            host.tap(*pos)
+        texts = host.texts()
+        self.assertIn('Ayarlar', texts)
+        self.assertIn('Kaynaklar', texts)
+
+    def test_switching_theme_redraws_in_place(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
+        host.tap_label('Settings')
+        host.tap_label('Theme')
+        host.tap_label('Theme')
+        fills = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']]
+        self.assertTrue(any(int(c[3]) >= host.width for c in fills), 'the frame is inverted')
+
+    def test_changing_the_save_folder_applies_to_the_next_download(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, payload, {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Settings')
+        host.tap_label('Save to')
+        host.type_text('Documents')
+        host.key('back')
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Documents').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_corrupt_settings_values_boot_safely(self):
+        stored = 'v=2\nactive=99\nfolder=\ntheme=zzz\nlang=zzz\ns.1.url=' + ROOT_URL + '\n'
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}),
+                       settings=stored, enter=False)
+        texts = host.texts()
+        self.assertIn('OPDS Browser', texts)
+        self.assertIn('www.gutenberg.org', texts)
+
+    def test_repeated_navigation_does_not_break(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
+        for _ in range(5):
+            host.tap_label('Settings')
+            host.key('back')
+        self.assertIn('Project Gutenberg', host.texts())
+
+    def test_turkish_interface(self):
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}), locale='tr')
+        texts = host.texts()
+        self.assertIn('Ayarlar', texts)
+        self.assertIn('Kitap, yazar, konu…', texts)
+
+
+if __name__ == '__main__':
+    unittest.main()
