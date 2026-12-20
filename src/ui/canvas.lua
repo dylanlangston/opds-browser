@@ -1,5 +1,7 @@
 local Canvas = {}
 
+local unpack = table.unpack or unpack
+
 Canvas.COLOR_KEYS = {
   text = 4,
   text_box = 6,
@@ -92,12 +94,16 @@ Canvas.proxy = function(g, dark, inset, host_dark)
           if not spec and not color then
             return g[name](g, ...)
           end
+          local n = select('#', ...)
           local args = { ... }
           shifted(args, spec, inset)
           if color then
+            if n < color then
+              n = color
+            end
             args[color] = Canvas.with_color(args[color], dark_color(name, args[color]))
           end
-          return g[name](g, args[1], args[2], args[3], args[4], args[5], args[6])
+          return g[name](g, unpack(args, 1, n))
         end
       end
       t[name] = fn

@@ -158,3 +158,17 @@ local f4 = {
 }
 eq(type(UI.short(f4, 'aa bb cc', 50)), 'string', 'short before wrap returns a string')
 eq(#UI.wrap(f4, 'aa bb cc', 50), 2, 'wrap after short still returns lines')
+
+local forwarded = nil
+local extra_surface = {
+  size = function()
+    return 100, 200
+  end,
+  polyline = function(_, ...)
+    forwarded = select('#', ...)
+    return 'ok'
+  end,
+}
+local extra_proxy = UI.canvas(extra_surface, true)
+eq(extra_proxy:polyline({ 1, 2 }, { color = 0 }, 3, 4, 5, 6, 7), 'ok', 'proxy result passes through')
+eq(forwarded, 7, 'proxy keeps extra arguments after color rewriting')
