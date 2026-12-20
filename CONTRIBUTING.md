@@ -32,8 +32,15 @@ OPDS_LIVE_URL=https://books.example.com/opds OPDS_LIVE_USER=... \
 OPDS_LIVE_PASS=... .venv/bin/python tests/test_live.py
 ```
 
-To run a feed inside the real firmware under [x4pro-emu](https://github.com/kycube/x4pro-emu)
-(no Wi-Fi is emulated, so feeds are served from the card):
+The emulator lives in the `x4pro-emu/` git submodule (see its `docs/x4emu.md`).
+Its `x4pro-net` branch adds opt-in wired networking for XTOS Licorice 26121904:
+patch a scratch flash copy with `x4pro-emu/tools/netpatch.py` and run
+`x4pro-emu/.venv/bin/python x4pro-emu/tools/x4emu --name net run --flash
+SCRATCH/flash-net.bin --sd SCRATCH/sd.img --net ...` to reach live HTTP/HTTPS
+catalogs through QEMU's user-mode network. Wi-Fi and Bluetooth radios are still
+not emulated.
+
+To run a feed from the card inside the real firmware:
 
 ```sh
 .venv/bin/python tools/emu_bundle.py  # dist/opdsbrowser-emu.xtapp: the hook is test-only

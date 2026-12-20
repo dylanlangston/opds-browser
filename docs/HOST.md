@@ -106,13 +106,18 @@ the app does not guess one:
 ## Running the real firmware (optional)
 
 [x4pro-emu](https://github.com/kycube/x4pro-emu) boots an unmodified X4 Pro
-firmware under QEMU, including XTOS Licorice and its Lua host. It needs a flash
-dump of your own reader (it holds your Wi-Fi credentials, so keep it local) and
-a QEMU build; the devcontainer installs the build dependencies.
+firmware under QEMU, including XTOS Licorice and its Lua host; it is vendored
+as the `x4pro-emu/` submodule. It needs a flash dump of your own reader (it
+holds your Wi-Fi credentials, so keep it local) and a QEMU build; the
+devcontainer installs the build dependencies.
 
-- It does **not** emulate Wi-Fi or Bluetooth, so it cannot reach a live OPDS
-  server. It is useful for rendering, themes, fonts, image decoding and
-  `ctx.state` behavior, not for network flows.
+- Wi-Fi and Bluetooth radios are **not** emulated. The submodule's `x4pro-net`
+  branch adds an opt-in wired path for XTOS Licorice 26121904: `tools/netpatch.py`
+  patches a scratch flash copy with an lwIP Ethernet agent and `x4emu run --net`
+  attaches QEMU user-mode networking, which reaches live HTTP/HTTPS OPDS
+  catalogs. Without `--net` (or with an unpatched image), feeds can be served
+  from the card with `tools/emu_bundle.py` for rendering, themes, fonts, image
+  decoding and `ctx.state` behavior.
 - Dump the firmware over the USB Serial/JTAG port (the reader shows
   `303a:1001` on USB; USB disk mode is only the SD card); keep the dump local
   because it contains Wi-Fi credentials.

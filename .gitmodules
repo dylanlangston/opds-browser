@@ -1,0 +1,4 @@
+[submodule "x4pro-emu"]
+	path = x4pro-emu
+	url = ../../x4pro-emu
+	branch = x4pro-net
