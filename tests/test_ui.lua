@@ -73,3 +73,73 @@ dark:rect(0, 0, 10, 10, { fill = true, color = 0 })
 eq(rects[3].color, 15, 'dark mode turns a filled paper area into ink')
 UI.progress(dark, 0, 0, 100, 0.5)
 ne(rects[4].color, rects[6].color, 'dark progress fill differs from its track')
+
+local function short_ref(f, str, width)
+  str = tostring(str or '')
+  if (f:measure(str) or 0) <= width then
+    return str
+  end
+  local ell = '…'
+  local count = utf8.len(str) or #str
+  for n = count - 1, 1, -1 do
+    local cut = utf8.offset(str, n + 1)
+    if cut then
+      local trial = str:sub(1, cut - 1) .. ell
+      if (f:measure(trial) or 0) <= width then
+        return trial
+      end
+    end
+  end
+  return ell
+end
+
+local long = 'The United States Constitution and its amendments café'
+for width = 0, 500, 17 do
+  eq(UI.short(font, long, width), short_ref(font, long, width), 'short matches linear at ' .. width)
+end
+
+local function scrolled_ref(f, str, width, offset)
+  str = tostring(str or '')
+  if str == '' then
+    return ''
+  end
+  local source = str .. '    ' .. str
+  local start = utf8.offset(source, (offset or 0) + 1) or 1
+  local out = ''
+  local i = start
+  while i <= #source do
+    local nxt = utf8.offset(source, 2, i) or (#source + 1)
+    local ch = source:sub(i, nxt - 1)
+    if (f:measure(out .. ch) or 0) > width then
+      break
+    end
+    out = out .. ch
+    i = nxt
+  end
+  return out
+end
+
+for offset = 0, 6 do
+  for width = 0, 240, 23 do
+    eq(
+      UI.scrolled(font, 'café au lait', width, offset),
+      scrolled_ref(font, 'café au lait', width, offset),
+      'scrolled matches linear at ' .. width .. ':' .. offset
+    )
+  end
+end
+
+local f1 = {
+  measure = function()
+    return 10
+  end,
+}
+local f2 = {
+  measure = function(_, str)
+    return #str * 20
+  end,
+}
+eq(UI.width(f1, 'x'), 10, 'width cached per font object')
+eq(UI.width(f2, 'x'), 20, 'anonymous fonts do not share a width cache')
+eq(UI.width(f1, 'x'), 10, 'cached width is stable')
+eq(UI.short(f2, 'abcdef', 85), 'a…', 'short cached per font object')

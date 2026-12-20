@@ -18,6 +18,12 @@ local GIF = dofile('src/image/gif.lua')
 local BMP = dofile('src/image/bmp.lua')
 local PNG = dofile('src/image/png.lua')
 local Codec = dofile('src/image/codec.lua')
+local OPDS = dofile('src/opds.lua')
+local UI_MOD = dofile('src/ui.lua')
+local COVERS = dofile('src/viewmodels/covers.lua')
+local SEARCHVM = dofile('src/viewmodels/search.lua')
+local BOOKCOVER = dofile('src/views/bookcover.lua')
+local PLACEHOLDER = dofile('src/ui/placeholder.lua')
 
 do
   local request = HOST.request
@@ -153,6 +159,461 @@ do
   end
 
   local draw_test = false
+  local profiling = false
+  local captured_g
+  local host_draws = 0
+
+  local pnow = function()
+    local ok, v = pcall(function()
+      return STATE.ctx.clock:millis()
+    end)
+    return ok and math.floor(tonumber(v) or 0) or 0
+  end
+
+  local heap = function()
+    local ok, v = pcall(function()
+      return math.floor(STATE.ctx.gc:count())
+    end)
+    return ok and v or -1
+  end
+
+  local measure_until = function(label, start, done_when, finish)
+    local h0 = heap()
+    local t0 = pnow()
+    start()
+    local function stop()
+      local t1 = pnow()
+      local h1 = heap()
+      finish(t1 - t0, h0, h1)
+    end
+    if done_when() then
+      stop()
+      return
+    end
+    local function poll()
+      if done_when() then
+        stop()
+      else
+        STATE.ctx:after(1, poll)
+      end
+    end
+    STATE.ctx:after(1, poll)
+  end
+
+  local profile_phases = {}
+
+  local last_draw_ms, last_draw_heap = 0, -1
+  local function request_draw(cb)
+    local before = host_draws
+    STATE.ctx.invalidate()
+    local waits = 0
+    local function check()
+      if host_draws > before then
+        cb()
+        return
+      end
+      waits = waits + 1
+      if waits >= 1000 then
+        report('prof draw timeout')
+        cb()
+        return
+      end
+      STATE.ctx:after(1, check)
+    end
+    if host_draws > before then
+      cb()
+    else
+      STATE.ctx:after(1, check)
+    end
+  end
+
+  local add_draw_bench = function(label, n, pre)
+    local total, warm_total, cold = 0, 0, 0
+    local first_heap, last_heap = -1, -1
+    for i = 1, n do
+      local is_cold = i == 1
+      local is_last = i == n
+      profile_phases[#profile_phases + 1] = function(done)
+        if pre then
+          pre()
+        end
+        pcall(function()
+          STATE.ctx.gc:collect()
+        end)
+        request_draw(function()
+          local ms = math.max(0, last_draw_ms)
+          if is_cold then
+            first_heap = last_draw_heap
+            cold = ms
+          else
+            warm_total = warm_total + ms
+          end
+          total = total + ms
+          last_heap = last_draw_heap
+          if is_last then
+            local warm_n = n - 1
+            report(
+              ('prof draw_%s draws=%d cold_ms=%d warm_n=%d warm_avg_ms=%.2f total_ms=%d heap=%d'):format(
+                label,
+                n,
+                cold,
+                warm_n,
+                (warm_n > 0 and (warm_total / warm_n) or 0),
+                total,
+                last_heap
+              )
+            )
+          end
+          done()
+        end)
+      end
+    end
+  end
+
+  profile_phases[#profile_phases + 1] = function(done)
+    local real = install_proxy()
+    local const = read_all(real, 'g1.xml') or ''
+    local search = read_all(real, 's1.xml') or ''
+    local osd = read_all(real, 'osd.xml') or ''
+    local bench_parse = function(label, text, base, n)
+      if #text == 0 then
+        report('prof ' .. label .. ' missing')
+        return
+      end
+      pcall(function()
+        STATE.ctx.gc:collect()
+      end)
+      local h0 = heap()
+      local t0 = pnow()
+      local feed
+      for _ = 1, n do
+        feed = OPDS.parse(text, base)
+      end
+      local t1 = pnow()
+      local h1 = heap()
+      report(
+        ('prof %s n=%d ms=%d avg_ms=%.2f heap=%d->%d entries=%d title=%s'):format(
+          label,
+          n,
+          t1 - t0,
+          (t1 - t0) / n,
+          h0,
+          h1,
+          feed and #feed.entries or -1,
+          tostring(feed and feed.title)
+        )
+      )
+    end
+    bench_parse('opds_constitution', const, 'https://www.gutenberg.org/ebooks/5.opds', 1)
+    bench_parse('opds_search', search, 'https://www.gutenberg.org/ebooks/search.opds/', 1)
+    local t0 = pnow()
+    local tmpl = OPDS.parse_search_description(osd)
+    local t1 = pnow()
+    report(('prof opds_search_desc ms=%d template=%s'):format(t1 - t0, tostring(tmpl)))
+    done()
+  end
+
+  profile_phases[#profile_phases + 1] = function(done)
+    STATE.feed, STATE.err, STATE.busy = nil, nil, false
+    measure_until(
+      'feed_open_r2',
+      function()
+        CATALOG.open('file://r2.xml')
+      end,
+      function()
+        return not STATE.busy and (STATE.feed or STATE.err)
+      end,
+      function(ms, h0, h1)
+        STATE.anim = nil
+        local f = STATE.feed
+        report(
+          ('prof feed_open_r2 ms=%d heap=%d->%d entries=%d pages=%d err=%s title=%s'):format(
+            ms,
+            h0,
+            h1,
+            f and #f.entries or -1,
+            f and #(f.pages or {}) or -1,
+            tostring(STATE.err),
+            tostring(f and f.title)
+          )
+        )
+        done()
+      end
+    )
+  end
+
+  add_draw_bench('feed', 5, function()
+    STATE.screen = 'feed'
+    STATE.err, STATE.busy, STATE.query = nil, false, ''
+    STATE.ticker, STATE.anim, STATE.page_from, STATE.cover_full = nil, nil, nil, nil
+  end)
+
+  profile_phases[#profile_phases + 1] = function(done)
+    local h0 = heap()
+    local t0 = pnow()
+    CATALOG.page(1)
+    local t1 = pnow()
+    local h1 = heap()
+    STATE.anim = nil
+    local f = STATE.feed
+    local e = f and f.entries[1]
+    report(
+      ('prof page_turn ms=%d heap=%d->%d page=%s entries=%d first=%s'):format(
+        t1 - t0,
+        h0,
+        h1,
+        tostring(f and f.page),
+        f and #f.entries or -1,
+        tostring(e and e.title)
+      )
+    )
+    done()
+  end
+
+  add_draw_bench('feed_page2', 5, function()
+    STATE.screen = 'feed'
+  end)
+
+  profile_phases[#profile_phases + 1] = function(done)
+    local f = STATE.feed
+    local e = f and f.entries[1]
+    if not e then
+      report('prof book_open missing entry')
+      done()
+      return
+    end
+    STATE.book_scroll, STATE.cover_full = 0, nil
+    local h0 = heap()
+    local t0 = pnow()
+    CATALOG.entry(e)
+    local t1 = pnow()
+    local h1 = heap()
+    local b = STATE.book
+    report(
+      ('prof book_open ms=%d heap=%d->%d screen=%s title=%s'):format(
+        t1 - t0,
+        h0,
+        h1,
+        tostring(STATE.screen),
+        tostring(b and b.title)
+      )
+    )
+    done()
+  end
+
+  add_draw_bench('book', 5, function()
+    STATE.screen = 'book'
+  end)
+
+  profile_phases[#profile_phases + 1] = function(done)
+    local f = STATE.fonts
+    local b = STATE.book
+    local title, author = b.title, b.author
+    local size = BOOKCOVER.measure(STATE.w - 2 * UI_MOD.M, 420)
+    local g = captured_g
+    local h0 = heap()
+    local t0 = pnow()
+    for _ = 1, 3 do
+      BOOKCOVER.draw(g, nil, 14, 80, size, title, author, false)
+    end
+    local t1 = pnow()
+    report(
+      ('prof bookcover_draw n=3 ms=%d avg_ms=%.2f heap=%d->%d'):format(
+        t1 - t0,
+        (t1 - t0) / 3,
+        h0,
+        heap()
+      )
+    )
+    local t2 = pnow()
+    for _ = 1, 5 do
+      PLACEHOLDER.draw(g, f, 14, 100, 38, 52, title, title)
+    end
+    local t3 = pnow()
+    report(('prof placeholder_draw n=5 ms=%d avg_ms=%.2f'):format(t3 - t2, (t3 - t2) / 5))
+    local t4 = pnow()
+    for i = 1, 5 do
+      UI_MOD.short(f.medium, title .. ' ' .. tostring(i) .. ' and some more words to truncate here', 170)
+    end
+    local t5 = pnow()
+    report(('prof text_short_n5 ms=%d avg_ms=%.2f'):format(t5 - t4, (t5 - t4) / 5))
+    local t6 = pnow()
+    for _ = 1, 50 do
+      UI_MOD.width(f.medium, title)
+    end
+    local t7 = pnow()
+    report(('prof text_width_n50 ms=%d'):format(t7 - t6))
+    local t8 = pnow()
+    for i = 1, 2 do
+      UI_MOD.scrolled(f.medium, title, 250, (i - 1) * 2)
+    end
+    local t9 = pnow()
+    report(('prof text_scrolled_n2 ms=%d'):format(t9 - t8))
+    done()
+  end
+
+  add_draw_bench('settings', 5, function()
+    STATE.screen = 'settings'
+  end)
+
+  add_draw_bench('home', 5, function()
+    STATE.screen = 'home'
+  end)
+
+  profile_phases[#profile_phases + 1] = function(done)
+    STATE.results, STATE.err, STATE.busy = nil, nil, false
+    measure_until(
+      'search_open',
+      function()
+        SEARCHVM.open_results('file://s1.xml')
+      end,
+      function()
+        return not STATE.busy and (STATE.results or STATE.err)
+      end,
+      function(ms, h0, h1)
+        local f = STATE.results
+        report(
+          ('prof search_open ms=%d heap=%d->%d entries=%d pages=%d err=%s title=%s'):format(
+            ms,
+            h0,
+            h1,
+            f and #f.entries or -1,
+            f and #(f.pages or {}) or -1,
+            tostring(STATE.err),
+            tostring(f and f.title)
+          )
+        )
+        done()
+      end
+    )
+  end
+
+  add_draw_bench('search', 5, function()
+    STATE.screen = 'search'
+    STATE.query = 'alice'
+  end)
+
+  add_draw_bench('feed_marquee', 4, function()
+    STATE.screen = 'feed'
+    local f = STATE.feed
+    local e = f and f.entries[1]
+    STATE.ticker = { key = e and (e.id or e.title) or 'x', offset = 0, steps = 0 }
+    STATE.anim = nil
+  end)
+
+  add_draw_bench('feed_marquee_off2', 4, function()
+    STATE.screen = 'feed'
+    local f = STATE.feed
+    local e = f and f.entries[1]
+    STATE.ticker = { key = e and (e.id or e.title) or 'x', offset = 2, steps = 0 }
+    STATE.anim = nil
+  end)
+
+  add_draw_bench('feed_anim', 4, function()
+    STATE.screen = 'feed'
+    local f = STATE.feed
+    local e = f and f.entries[1]
+    STATE.ticker = nil
+    STATE.anim = { kind = 'page', frame = 1, steps = 3, frame_ms = 400 }
+    STATE.page_from = 1
+  end)
+
+  profile_phases[#profile_phases + 1] = function(done)
+    STATE.feed, STATE.err, STATE.busy = nil, nil, false
+    measure_until(
+      'feed_open_g1',
+      function()
+        CATALOG.open('file://g1.xml')
+      end,
+      function()
+        return not STATE.busy and (STATE.feed or STATE.err)
+      end,
+      function(ms, h0, h1)
+        STATE.anim = nil
+        local f = STATE.feed
+        local e = f and f.entries[1]
+        report(
+          ('prof feed_open_g1 ms=%d heap=%d->%d entries=%d pages=%d first=%s'):format(
+            ms,
+            h0,
+            h1,
+            f and #f.entries or -1,
+            f and #(f.pages or {}) or -1,
+            tostring(e and e.title)
+          )
+        )
+        if not e then
+          done()
+          return
+        end
+        STATE.book_scroll, STATE.cover_full = 0, nil
+        local bh0 = heap()
+        local bt0 = pnow()
+        CATALOG.entry(e)
+        local bt1 = pnow()
+        report(
+          ('prof book_open_g1 ms=%d heap=%d->%d summary_len=%d'):format(
+            bt1 - bt0,
+            bh0,
+            heap(),
+            STATE.book and #STATE.book.summary or -1
+          )
+        )
+        done()
+      end
+    )
+  end
+
+  add_draw_bench('book_g1', 5, function()
+    STATE.screen = 'book'
+    STATE.book_scroll = 0
+  end)
+
+  local profile_start = function()
+    if not captured_g then
+      STATE.ctx:after(100, profile_start)
+      return
+    end
+    profiling = true
+    local saved_queue = COVERS.queue
+    COVERS.queue = function() end
+    local index = 0
+    local run_next
+    local function advance()
+      STATE.ctx:after(30, function()
+        run_next()
+      end)
+    end
+    run_next = function()
+      index = index + 1
+      local fn = profile_phases[index]
+      if not fn then
+        COVERS.queue = saved_queue
+        profiling = false
+        pcall(function()
+          STATE.ctx.gc:collect()
+        end)
+        report('prof done heap=' .. tostring(heap()))
+        pcall(LOG.flush)
+        HOST.invalidate()
+        return
+      end
+      local ok, err = xpcall(function()
+        fn(advance)
+      end, function(e)
+        return tostring(e)
+      end)
+      if not ok then
+        report('prof phase ' .. tostring(index) .. ' EXC ' .. tostring(err))
+        COVERS.queue = saved_queue
+        profiling = false
+        HOST.invalidate()
+      end
+    end
+    report('prof start heap=' .. tostring(heap()))
+    advance()
+  end
+
 
   local bench = function()
     local gc_count = function()
@@ -446,6 +907,10 @@ do
     if not ok or not text then
       return
     end
+    if text:match('profile=1') then
+      profile_start()
+      return
+    end
     local url = text:match('url=([^\n]+)')
     local pages = tonumber(text:match('pages=(%d+)')) or 0
     local open = tonumber(text:match('open=(%d+)'))
@@ -513,6 +978,16 @@ do
 
   local draw = on_draw
   on_draw = function(ctx, g)
+    if profiling then
+      captured_g = g
+      local t0 = pnow()
+      draw(ctx, g)
+      last_draw_ms = pnow() - t0
+      last_draw_heap = heap()
+      host_draws = host_draws + 1
+      return
+    end
+    captured_g = g
     draw(ctx, g)
     if not draw_test then
       return

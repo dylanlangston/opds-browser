@@ -28,6 +28,19 @@ eq(XML.child(ns, 'totalResults').text, '3', 'child() matches the local name')
 local mix = assert(XML.parse('<c type="text/html">one <b>two</b> three</c>'))
 eq(mix.text, 'one  three', 'direct text only')
 
+local quoted = assert(XML.parse('<a title="x > y" other=\'a>b\'><b/>text</a>'))
+eq(quoted.attrs.title, 'x > y', 'greater-than inside a double-quoted attribute')
+eq(quoted.attrs.other, 'a>b', 'greater-than inside a single-quoted attribute')
+
+local dtd = assert(XML.parse('<!DOCTYPE r [<!ENTITY x "y">]><!-- a > b --><r>ok</r>'))
+eq(dtd.name, 'r', 'doctype and comment skipped')
+eq(dtd.text, 'ok', 'text after declaration')
+
+local open_comment = XML.parse('<r><!-- open')
+eq(open_comment, nil, 'unclosed comment refused')
+local open_tag = XML.parse('<r><a')
+eq(open_tag, nil, 'unclosed tag refused')
+
 local bad, err = XML.parse('<a><b></a>')
 eq(bad, nil, 'mismatched close refused')
 eq(err, 'malformed', 'malformed error')

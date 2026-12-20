@@ -10,7 +10,7 @@ View.draw = function(g)
   local f = S.fonts
   local src = S.sources[S.editing]
   local title = src and src.name ~= '' and src.name or T('settings.sources')
-  for _, hit in ipairs(UI.header(g, f, title, {})) do
+  for _, hit in ipairs(UI.header(g, f, title)) do
     S.hits[#S.hits + 1] = hit
   end
   if not src then

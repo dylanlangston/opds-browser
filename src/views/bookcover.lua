@@ -2,6 +2,7 @@ local S = dofile('src/viewmodels/state.lua')
 local FRAME = dofile('src/views/bookframe.lua')
 local Placeholder = dofile('src/ui/placeholder.lua')
 local LOG = dofile('src/log.lua')
+local Text = dofile('src/ui/text.lua')
 
 local Bookcover = {}
 
@@ -58,14 +59,19 @@ Bookcover.measure = function(max_w, max_h)
   }
 end
 
-Bookcover.window = function(size, rtl)
+local function window_at(bx, by, width, height, rtl)
   local l, t, r, b = FRAME.WINDOW[1], FRAME.WINDOW[2], FRAME.WINDOW[3], FRAME.WINDOW[4]
-  local x0, x1 = math.floor(l * size.width), math.ceil(r * size.width)
+  local x0, x1 = math.floor(l * width), math.ceil(r * width)
   if rtl then
-    x0, x1 = size.width - x1, size.width - x0
+    x0, x1 = width - x1, width - x0
   end
-  local y0, y1 = math.floor(t * size.height), math.ceil(b * size.height)
-  return { x = size.x + x0, y = size.y + y0, w = x1 - x0, h = y1 - y0 }
+  local y0, y1 = math.floor(t * height), math.ceil(b * height)
+  return bx + x0, by + y0, x1 - x0, y1 - y0
+end
+
+Bookcover.window = function(size, rtl)
+  local x, y, w, h = window_at(size.x, size.y, size.width, size.height, rtl)
+  return { x = x, y = y, w = w, h = h }
 end
 
 local fonts
@@ -119,13 +125,15 @@ end
 local vertical = function(g, cx, top, bottom, text, font)
   font = font or fonts.small
   local y = top
+  local opts = { font = font, color = 15 }
+  local dyn = type(cx) == 'function'
   for ch in text:gmatch(utf8.charpattern) do
     if y + font.line_height > bottom then
       return y
     end
-    local w = font:measure(ch) or 0
-    local x = type(cx) == 'function' and cx(y) or cx
-    g:text(math.floor(x - w / 2), y, ch, { font = font, color = 15 })
+    local w = Text.width(font, ch)
+    local x = dyn and cx(y) or cx
+    g:text(math.floor(x - w / 2), y, ch, opts)
     y = y + font.line_height - 1
   end
   return y
@@ -133,23 +141,25 @@ end
 
 Bookcover.draw = function(g, cover, bx, by, size, title, author, rtl)
   if not fonts then
+    local big = size_font(14, S.fonts and S.fonts.medium)
     fonts = {
-      big = size_font(14, S.fonts and S.fonts.medium),
+      big = big,
+      medium = big,
       small = size_font(10, S.fonts and S.fonts.small),
     }
   end
   local img = frame(rtl, S.dark)
-  local win = Bookcover.window({ x = bx, y = by, width = size.width, height = size.height }, rtl)
+  local wx, wy, ww, wh = window_at(bx, by, size.width, size.height, rtl)
   g:rect(bx, by, size.width, size.height, { fill = true, color = 0 })
   if img then
     g:image(img, bx, by, { w = size.width, h = size.height })
   end
   if cover then
-    g:image(cover, win.x, win.y, { w = win.w, h = win.h })
+    g:image(cover, wx, wy, { w = ww, h = wh })
   elseif img then
-    Placeholder.draw(g, { small = fonts.small, medium = fonts.big }, win.x, win.y, win.w, win.h, title, title)
+    Placeholder.draw(g, fonts, wx, wy, ww, wh, title, title)
   else
-    g:rect(win.x - 2, win.y - 2, win.w + 4, win.h + 4, { radius = 2 })
+    g:rect(wx - 2, wy - 2, ww + 4, wh + 4, { radius = 2 })
   end
   local slope = FRAME.SPINE_SLOPE or 0
   local cx = function(y)
@@ -176,7 +186,7 @@ Bookcover.draw = function(g, cover, bx, by, size, title, author, rtl)
     author or '',
     fonts.small
   )
-  return size.height, { x = win.x, y = win.y, w = win.w, h = win.h }
+  return size.height, { x = wx, y = wy, w = ww, h = wh }
 end
 
 return Bookcover

@@ -133,7 +133,7 @@ View.draw = function(g)
   end
 
   g:rect(0, 0, S.w, UI.HEAD, { fill = true, color = 0 })
-  add_hits(UI.header(g, f, b.title, {}))
+  add_hits(UI.header(g, f, b.title))
 
   local bx, by, bw = M, foot + 8, S.w - 2 * M
   g:line(0, foot, S.w, foot)

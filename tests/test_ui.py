@@ -240,6 +240,16 @@ class Browse(unittest.TestCase):
         self.assertIn('pattern', kinds(host), 'the placeholder fills the cover window')
         self.assertIn('NC', ' '.join(host.texts()))
 
+    def test_a_short_title_book_page_draws_initials(self):
+        feed = b'''<feed><title>Library</title>
+<entry><title>Dune</title><author><name>Frank Herbert</name></author>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/d.epub"/>
+</entry></feed>'''
+        host, _ = boot(catalog({ROOT_URL: (200, feed, {})}))
+        host.tap_label('Dune')
+        self.assertIn('Download', host.texts())
+        self.assertIn('D', ' '.join(host.texts()))
+
     def test_the_constitution_book_page_opens(self):
         routes = {
             ROOT_URL: (200, fixture('gutenberg_constitution.opds'), {}),

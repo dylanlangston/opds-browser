@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 ORDER = [
-    'log', 'guard', 'xml', 'async', 'stream', 'async_seq', 'image/source', 'image/chars',
+    'log', 'guard', 'xml_scan', 'xml', 'async', 'stream', 'async_seq', 'image/source', 'image/chars',
     'image/checksum', 'image', 'image/bmp',
     'image/jpeg/meta',
     'image/jpeg/bits', 'image/jpeg/scan', 'image/jpeg', 'image/png',

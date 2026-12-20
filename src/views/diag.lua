@@ -17,7 +17,7 @@ end
 
 View.draw = function(g)
   local f = S.fonts
-  for _, hit in ipairs(UI.header(g, f, T('diag.title'), {})) do
+  for _, hit in ipairs(UI.header(g, f, T('diag.title'))) do
     S.hits[#S.hits + 1] = hit
   end
   local y = UI.HEAD + 8

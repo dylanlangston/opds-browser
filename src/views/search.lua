@@ -3,23 +3,43 @@ local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local SEARCH = dofile('src/viewmodels/search.lua')
 local ROW = dofile('src/views/row.lua')
-local NAV = dofile('src/viewmodels/nav.lua')
 
 local T = H.T
 local View = {}
 
-local back = function()
-  NAV.go('feed')
+local prev_page = function()
+  if S.results.page_prev then
+    SEARCH.page(-1)
+  else
+    SEARCH.open_results(S.results.prev)
+  end
+end
+
+local next_page = function()
+  if S.results.page_next then
+    SEARCH.page(1)
+  else
+    SEARCH.open_results(S.results.next)
+  end
+end
+
+local scroll_list = function(delta)
+  if delta > 0 and (S.results.page_next or S.results.next) then
+    next_page()
+  elseif delta < 0 and (S.results.page_prev or S.results.prev) then
+    prev_page()
+  end
 end
 
 View.draw = function(g)
   local f = S.fonts
-  for _, hit in ipairs(UI.header(g, f, T('search.title'), {})) do
+  for _, hit in ipairs(UI.header(g, f, T('search.title'))) do
     S.hits[#S.hits + 1] = hit
   end
   local top = UI.HEAD + 8
   local bar = UI.searchbar(g, f, top, S.query, T('search.placeholder'))
-  S.hits[#S.hits + 1] = { x = bar.x, y = bar.y, w = bar.w, h = bar.h, action = SEARCH.edit }
+  bar.action = SEARCH.edit
+  S.hits[#S.hits + 1] = bar
   g:line(UI.M, bar.y + bar.h + 4, S.w - UI.M, bar.y + bar.h + 4)
   top = top + bar.h + 8
 
@@ -52,13 +72,7 @@ View.draw = function(g)
       y = button,
       w = 96,
       h = 44,
-      action = function()
-        if S.results.page_prev then
-          SEARCH.page(-1)
-        else
-          SEARCH.open_results(S.results.prev)
-        end
-      end,
+      action = prev_page,
     }
   end
   if forward then
@@ -69,13 +83,7 @@ View.draw = function(g)
       y = button,
       w = 96,
       h = 44,
-      action = function()
-        if S.results.page_next then
-          SEARCH.page(1)
-        else
-          SEARCH.open_results(S.results.next)
-        end
-      end,
+      action = next_page,
     }
   end
   if S.busy then
@@ -104,21 +112,7 @@ View.draw = function(g)
       y = list_top,
       w = S.w,
       h = foot - list_top,
-      scroll = function(delta)
-        if delta > 0 and forward then
-          if S.results.page_next then
-            SEARCH.page(1)
-          else
-            SEARCH.open_results(S.results.next)
-          end
-        elseif delta < 0 and prev then
-          if S.results.page_prev then
-            SEARCH.page(-1)
-          else
-            SEARCH.open_results(S.results.prev)
-          end
-        end
-      end,
+      scroll = scroll_list,
     }
   end
 end

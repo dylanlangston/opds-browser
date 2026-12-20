@@ -1,5 +1,5 @@
 -- Streaming SAX parse of an OPDS feed into entries, links and search info.
-local XmlParser = VENDOR.XmlParser
+local Scan = dofile('src/xml_scan.lua')
 local XML = dofile('src/xml.lua')
 local URL = dofile('src/opds/url.lua')
 local Entry = dofile('src/opds/entry.lua')
@@ -14,6 +14,9 @@ local ENTRY_FIELDS = { title = 'title', id = 'id' }
 local FEED_FIELDS = { title = 'title', subtitle = 'subtitle' }
 
 local local_name = function(name)
+  if not name:find(':', 1, true) then
+    return name
+  end
   return (name:gsub('^.*:', ''))
 end
 
@@ -27,35 +30,59 @@ Stream.parse = function(text, base)
   end
   LOG.verbose('opds', 'parse ' .. #text .. ' bytes')
   local feed = { entries = {}, links = {} }
-  local names = {}
+  local names, holders, fields = {}, {}, {}
+  local norm = {}
   local entry
   local root
   local summary_depth = 0
+  local summary_parts = {}
 
-  local target = function()
-    local top = names[#names]
-    if entry and top == 'name' and names[#names - 1] == 'author' then
-      return entry, 'author'
+  local lname = function(name)
+    local hit = norm[name]
+    if hit then
+      return hit
     end
-    local field = (entry and ENTRY_FIELDS or FEED_FIELDS)[top]
-    if field then
-      return entry or feed, field
+    if not name:find(':', 1, true) then
+      hit = name
+    else
+      hit = (name:gsub('^.*:', ''))
     end
+    norm[name] = hit
+    return hit
   end
 
   local handler = {}
   function handler:starttag(tag)
-    local name = local_name(tag.name)
+    local name = lname(tag.name)
     root = root or name
-    names[#names + 1] = name
+    local n = #names + 1
+    names[n] = name
     if name == 'content' or name == 'summary' then
       summary_depth = summary_depth + 1
     end
     if name == 'entry' then
       entry = Entry.new()
+      summary_parts = {}
       return
     end
-    if name == 'link' and tag.attrs.href then
+    local holder, field
+    if entry then
+      if name == 'name' and names[n - 1] == 'author' then
+        holder, field = entry, 'author'
+      else
+        field = ENTRY_FIELDS[name]
+        if field then
+          holder = entry
+        end
+      end
+    else
+      field = FEED_FIELDS[name]
+      if field then
+        holder = feed
+      end
+    end
+    holders[n], fields[n] = holder, field
+    if name == 'link' and tag.attrs and tag.attrs.href then
       local link = Entry.link(base, tag.attrs)
       if entry then
         entry.links[#entry.links + 1] = link
@@ -66,31 +93,40 @@ Stream.parse = function(text, base)
   end
   function handler:text(t)
     if entry and summary_depth > 0 then
-      entry.summary = (entry.summary or '') .. XML.unescape(t)
+      summary_parts[#summary_parts + 1] = XML.unescape(t)
       return
     end
-    local holder, field = target()
+    local n = #names
+    local holder = holders[n]
     if holder then
+      local field = fields[n]
       holder[field] = (holder[field] or '') .. XML.unescape(t)
     end
   end
   function handler:cdata(t)
     if entry and summary_depth > 0 then
-      entry.summary = (entry.summary or '') .. t
+      summary_parts[#summary_parts + 1] = t
       return
     end
-    local holder, field = target()
+    local n = #names
+    local holder = holders[n]
     if holder then
+      local field = fields[n]
       holder[field] = (holder[field] or '') .. t
     end
   end
   function handler:endtag(tag)
-    local name = local_name(tag.name)
-    names[#names] = nil
+    local name = lname(tag.name)
+    local n = #names
+    names[n], holders[n], fields[n] = nil, nil, nil
     if (name == 'content' or name == 'summary') and summary_depth > 0 then
       summary_depth = summary_depth - 1
     end
     if name == 'entry' and entry then
+      if #summary_parts > 0 then
+        entry.summary = table.concat(summary_parts)
+        summary_parts = {}
+      end
       if #feed.entries < Stream.MAX_ENTRIES then
         local done = Entry.finish(entry)
         if done.title ~= '' or done.id ~= nil then
@@ -101,10 +137,7 @@ Stream.parse = function(text, base)
     end
   end
 
-  local parser = XmlParser.new(handler, {})
-  local ok = pcall(function()
-    parser:parse(text, true)
-  end)
+  local ok = pcall(Scan.parse, text, handler)
   if not ok or #names > 0 or entry then
     LOG.warn('opds', 'malformed feed')
     return nil, 'malformed'

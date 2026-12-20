@@ -16,21 +16,55 @@ local add_hits = function(hits)
   end
 end
 
+local open_settings = function()
+  NAV.go('settings')
+end
+
+local header_opts, header_label
+local function actions_opts()
+  local label = T('home.settings')
+  if not header_opts or header_label ~= label then
+    header_label = label
+    header_opts = { actions = { { label = label, action = open_settings } } }
+  end
+  return header_opts
+end
+
+local retry = function()
+  CATALOG.open(S.feed_try or S.feed_url or H.source().url)
+end
+
+local prev_page = function()
+  if S.feed.page_prev then
+    CATALOG.page(-1)
+  else
+    CATALOG.open(S.feed.prev)
+  end
+end
+
+local next_page = function()
+  if S.feed.page_next then
+    CATALOG.page(1)
+  elseif S.feed.next then
+    CATALOG.open(S.feed.next)
+  end
+end
+
+local scroll_list = function(delta)
+  if delta > 0 then
+    next_page()
+  elseif delta < 0 then
+    prev_page()
+  end
+end
+
 View.draw = function(g)
   local f = S.fonts
-  add_hits(UI.header(g, f, S.feed_title or T('app.title'), {
-    actions = {
-      {
-        label = T('home.settings'),
-        action = function()
-          NAV.go('settings')
-        end,
-      },
-    },
-  }))
+  add_hits(UI.header(g, f, S.feed_title or T('app.title'), actions_opts()))
   local top = UI.HEAD + 8
   local bar = UI.searchbar(g, f, top, S.query, T('search.placeholder'))
-  S.hits[#S.hits + 1] = { x = bar.x, y = bar.y, w = bar.w, h = bar.h, action = SEARCH.open }
+  bar.action = SEARCH.open
+  S.hits[#S.hits + 1] = bar
   g:line(UI.M, bar.y + bar.h + 4, S.w - UI.M, bar.y + bar.h + 4)
   top = top + bar.h + 8
 
@@ -44,9 +78,7 @@ View.draw = function(g)
       y = by,
       w = bw,
       h = 44,
-      action = function()
-        CATALOG.open(S.feed_try or S.feed_url or H.source().url)
-      end,
+      action = retry,
     }
     return
   end
@@ -73,13 +105,7 @@ View.draw = function(g)
       y = button,
       w = 96,
       h = 44,
-      action = function()
-        if S.feed.page_prev then
-          CATALOG.page(-1)
-        else
-          CATALOG.open(S.feed.prev)
-        end
-      end,
+      action = prev_page,
     }
   end
   if forward then
@@ -90,13 +116,7 @@ View.draw = function(g)
       y = button,
       w = 96,
       h = 44,
-      action = function()
-        if S.feed.page_next then
-          CATALOG.page(1)
-        else
-          CATALOG.open(S.feed.next)
-        end
-      end,
+      action = next_page,
     }
   end
   if S.feed and S.feed.pages and #S.feed.pages > 1 then
@@ -127,21 +147,7 @@ View.draw = function(g)
       y = list_top,
       w = S.w,
       h = foot - list_top,
-      scroll = function(delta)
-        if delta > 0 then
-          if S.feed.page_next then
-            CATALOG.page(1)
-          elseif S.feed.next then
-            CATALOG.open(S.feed.next)
-          end
-        elseif delta < 0 then
-          if S.feed.page_prev then
-            CATALOG.page(-1)
-          elseif S.feed.prev then
-            CATALOG.open(S.feed.prev)
-          end
-        end
-      end,
+      scroll = scroll_list,
     }
   end
 end

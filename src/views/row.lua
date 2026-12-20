@@ -20,7 +20,13 @@ local short_id = function(e)
   return tail and tail:sub(1, 8) or nil
 end
 
+local DETAILS = setmetatable({}, { __mode = 'k' })
+
 Row.details = function(entries)
+  local cached = entries and DETAILS[entries]
+  if cached then
+    return cached
+  end
   local count, out = {}, {}
   for _, e in ipairs(entries or {}) do
     local key = e.title or ''
@@ -30,6 +36,9 @@ Row.details = function(entries)
     if count[e.title or ''] > 1 then
       out[e] = short_id(e)
     end
+  end
+  if entries then
+    DETAILS[entries] = out
   end
   return out
 end
@@ -48,7 +57,7 @@ Row.draw = function(g, fonts, top, e, scroll, detail, band)
     scroll = scroll,
     image = e.cover and S.covers[e.cover],
     cover_slot = e.cover ~= nil or #(e.acquisitions or {}) > 0,
-    seed = (e.title or '') .. ' ' .. (e.author or ''),
+    author = e.author,
     band = band,
   })
   return {

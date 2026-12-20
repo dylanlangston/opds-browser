@@ -1,5 +1,3 @@
-local TX = VENDOR.tablex
-
 local I18N = {}
 
 local Catalogs = {
@@ -59,16 +57,20 @@ I18N.languages = {
 }
 
 local lookup = function(catalog, key)
-  local parts = {}
+  local node = catalog
   for part in key:gmatch('[^.]+') do
-    parts[#parts + 1] = part
+    if type(node) ~= 'table' then
+      return nil
+    end
+    node = node[part]
   end
-  return TX.reduce(function(node, part)
-    return type(node) == 'table' and node[part] or nil
-  end, parts, catalog)
+  return node
 end
 
 local interpolate = function(s, vars)
+  if not s:find('{', 1, true) then
+    return s
+  end
   return (
     s:gsub('{([%w_]+)}', function(k)
       return vars[k] ~= nil and tostring(vars[k]) or '{' .. k .. '}'
@@ -106,8 +108,13 @@ function I18N.new(opts)
   local setting = opts.setting
   local locale = setting and setting ~= 'auto' and setting or opts.locale or 'en'
   local primary = Catalogs[locale] or Catalogs.en
+  local cache = {}
   local t = function(key, vars)
-    local s = lookup(primary, key) or lookup(Catalogs.en, key) or key
+    local s = cache[key]
+    if s == nil then
+      s = lookup(primary, key) or lookup(Catalogs.en, key) or key
+      cache[key] = s
+    end
     return vars and interpolate(s, vars) or s
   end
   activate(t)

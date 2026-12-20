@@ -1,4 +1,4 @@
-local XmlParser = VENDOR.XmlParser
+local Scan = dofile('src/xml_scan.lua')
 local XML = {}
 
 local ENTITIES = { amp = '&', lt = '<', gt = '>', quot = '"', apos = "'" }
@@ -7,19 +7,27 @@ XML.MAX_DEPTH = 64
 XML.MAX_NODES = 4096
 
 local entity = function(name)
-  if name:sub(1, 1) == '#' then
+  if name:byte(1) == 35 then
     local num, base = name:sub(2), 10
-    if num:match('^[xX]') then
+    if num:byte(1) == 120 or num:byte(1) == 88 then
       num, base = num:sub(2), 16
     end
     local code = tonumber(num, base)
-    local ok, ch = pcall(utf8.char, code)
-    return ok and ch or ('&' .. name .. ';')
+    if code then
+      local ok, ch = pcall(utf8.char, code)
+      if ok then
+        return ch
+      end
+    end
+    return '&' .. name .. ';'
   end
   return ENTITIES[name] or ('&' .. name .. ';')
 end
 
 function XML.unescape(s)
+  if not s:find('&', 1, true) then
+    return s
+  end
   return (s:gsub('&([#%w]+);', entity))
 end
 
@@ -72,10 +80,7 @@ function XML.parse(s)
     end
   end
 
-  local parser = XmlParser.new(handler, {})
-  local ok = pcall(function()
-    parser:parse(s, true)
-  end)
+  local ok = pcall(Scan.parse, s, handler)
   if not ok or not root or #stack > 0 then
     return nil, 'malformed'
   end
@@ -83,6 +88,9 @@ function XML.parse(s)
 end
 
 local function local_name(name)
+  if not name:find(':', 1, true) then
+    return name
+  end
   return (name:gsub('^.*:', ''))
 end
 

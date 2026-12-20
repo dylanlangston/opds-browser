@@ -10,6 +10,12 @@ Widgets.TOP = 10
 Widgets.LINE = 2
 
 local OPTS = setmetatable({}, { __mode = 'k' })
+local BG = { radius = 3, fill = true, color = 0 }
+local SHADES = {}
+local FILLS, LINES = {}, {}
+local IMAGE_BG = { fill = true, color = 0 }
+local IMAGE_OPTS = { w = 38, h = 52 }
+local SEARCH_LINE = { radius = 22, line_width = Widgets.LINE }
 
 Widgets.opt = function(font)
   local o = OPTS[font]
@@ -30,7 +36,12 @@ end
 
 Widgets.shade = function(g, x, y, w, h, density)
   if S.ctx and S.ctx.capabilities and S.ctx.capabilities.pattern and g.pattern then
-    g:pattern(x, y, w, h, { density = density })
+    local opts = SHADES[density]
+    if not opts then
+      opts = { density = density }
+      SHADES[density] = opts
+    end
+    g:pattern(x, y, w, h, opts)
     return true
   end
   return false
@@ -42,23 +53,47 @@ Widgets.text = function(g, font, x, y, s, right, background)
     x = x - width
   end
   if background then
-    g:rect(x - 3, y - 2, width + 6, font.line_height + 4, { radius = 3, fill = true, color = 0 })
+    g:rect(x - 3, y - 2, width + 6, font.line_height + 4, BG)
   end
   g:text(x, y, s, Widgets.opt(font))
 end
 
+local function fill_opts(radius)
+  local o = FILLS[radius]
+  if not o then
+    o = { radius = radius, fill = true, color = 0 }
+    FILLS[radius] = o
+  end
+  return o
+end
+
+local function line_opts(radius, width)
+  local by_radius = LINES[radius]
+  if not by_radius then
+    by_radius = {}
+    LINES[radius] = by_radius
+  end
+  local o = by_radius[width]
+  if not o then
+    o = { radius = radius, line_width = width }
+    by_radius[width] = o
+  end
+  return o
+end
+
 Widgets.button = function(g, fonts, x, y, w, h, label, opts)
   opts = opts or {}
-  g:rect(x, y, w, h, { radius = opts.radius or 8, fill = true, color = 0 })
-  g:rect(x, y, w, h, { radius = opts.radius or 8, line_width = opts.line_width or Widgets.LINE })
+  local radius = opts.radius or 8
+  g:rect(x, y, w, h, fill_opts(radius))
+  g:rect(x, y, w, h, line_opts(radius, opts.line_width or Widgets.LINE))
   local f = opts.font or fonts.medium
   local tw = Text.width(f, label)
-  g:text(x + math.floor((w - tw) / 2), y + math.floor((h - f.line_height) / 2) + 1, label, { font = f })
+  g:text(x + math.floor((w - tw) / 2), y + math.floor((h - f.line_height) / 2) + 1, label, Widgets.opt(f))
 end
 
 Widgets.searchbar = function(g, fonts, y, query, placeholder)
   local w = g:size()
-  g:rect(Widgets.M, y, w - 2 * Widgets.M, 44, { radius = 22, line_width = Widgets.LINE })
+  g:rect(Widgets.M, y, w - 2 * Widgets.M, 44, SEARCH_LINE)
   local rtl = S.rtl == true
   local label = query ~= '' and query or placeholder
   Widgets.text(
@@ -94,10 +129,10 @@ Widgets.row = function(g, fonts, y, h, item)
     local ix = rtl and (w - Widgets.M - 38) or Widgets.M
     local iy = y + math.floor((h - 52) / 2)
     if item.image then
-      g:rect(ix, iy, 38, 52, { fill = true, color = 0 })
-      g:image(item.image, ix, iy, { w = 38, h = 52 })
+      g:rect(ix, iy, 38, 52, IMAGE_BG)
+      g:image(item.image, ix, iy, IMAGE_OPTS)
     else
-      local seed = item.seed or ''
+      local seed = item.seed or ((item.title or '') .. ' ' .. (item.author or ''))
       if S.anim and S.anim.kind == 'cover' and S.anim.frame % 2 == 1 then
         seed = seed .. '~'
       end

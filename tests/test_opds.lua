@@ -199,3 +199,13 @@ local nested = assert(
   )
 )
 eq(nested.entries[1].summary, 'Hello world', 'nested xhtml summary text')
+
+local parts = { '<feed><title>Long</title><entry><title>Long</title><content type="xhtml">' }
+local expect = {}
+for i = 1, 120 do
+  parts[#parts + 1] = '<p>Line ' .. i .. ' &amp; more</p>'
+  expect[#expect + 1] = 'Line ' .. i .. ' & more'
+end
+parts[#parts + 1] = '</content></entry></feed>'
+local long = assert(OPDS.parse(table.concat(parts), 'https://x.org/'))
+eq(long.entries[1].summary, table.concat(expect), 'many xhtml text nodes stay in order')
