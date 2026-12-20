@@ -239,6 +239,10 @@ class Browse(unittest.TestCase):
         self.assertEqual(host.images[str(images[0][1][b'key'])].mode, 'L')
         self.assertIn('pattern', kinds(host), 'the placeholder fills the cover window')
         self.assertIn('NC', ' '.join(host.texts()))
+        plain, _ = boot(catalog({ROOT_URL: (200, list_feed, {})}), pattern=False)
+        plain.tap_label('No Cover Here')
+        self.assertEqual(kinds(plain).count('pattern'), 0, 'placeholder honors missing pattern capability')
+        self.assertIn('NC', ' '.join(plain.texts()))
 
     def test_a_short_title_book_page_draws_initials(self):
         feed = b'''<feed><title>Library</title>
@@ -701,6 +705,9 @@ class Browse(unittest.TestCase):
         self.assertEqual(len(saved), 1, (saved, host.texts()))
         self.assertEqual(saved[0].read_bytes(), payload)
         self.assertTrue(any('Saved' in t for t in host.texts()))
+        stem, ext = saved[0].name.rsplit('.', 1)
+        self.assertLessEqual(len(stem), 8, saved[0].name)
+        self.assertLessEqual(len(ext), 3, saved[0].name)
         panel = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']
                  and c[5][b'color'] == 0]
         self.assertTrue(panel, 'the notification has a paper background')
@@ -709,7 +716,7 @@ class Browse(unittest.TestCase):
         self.assertTrue(border, 'the notification has a border')
         host.advance(3000)
         self.assertFalse(any('Saved' in t for t in host.texts()))
-        self.assertTrue(saved[0].name.endswith('.epub'))
+        self.assertTrue(saved[0].name.endswith('.epu'))
 
     def test_a_notification_slides_in(self):
         routes = {
@@ -789,15 +796,15 @@ class Browse(unittest.TestCase):
 
     def test_downloads_every_supported_file_type(self):
         cases = [
-            ('application/epub+zip', '.epub', b'PK\x03\x04' + b'epub data'),
+            ('application/epub+zip', '.epu', b'PK\x03\x04' + b'epub data'),
             ('application/pdf', '.pdf', b'%PDF-1.4\n1 0 obj\n'),
             ('text/plain', '.txt', b'plain text\n'),
-            ('text/html', '.html', b'<html><body>hi</body></html>'),
-            ('application/x-mobipocket-ebook', '.mobi', b'BOOKMOBI' + b'\0' * 20),
+            ('text/html', '.htm', b'<html><body>hi</body></html>'),
+            ('application/x-mobipocket-ebook', '.mob', b'BOOKMOBI' + b'\0' * 20),
             ('application/vnd.amazon.ebook', '.azw', b'BOOKMOBI' + b'\1' * 20),
             ('application/x-fictionbook+xml', '.fb2', b'<FictionBook/>'),
             ('application/vnd.comicbook+zip', '.cbz', b'PK\x03\x04' + b'comic'),
-            ('application/x-djvu', '.djvu', b'AT&TFORM' + b'\0' * 20),
+            ('application/x-djvu', '.dju', b'AT&TFORM' + b'\0' * 20),
             ('application/rtf', '.rtf', b'{\\rtf1 hello}'),
         ]
         for i, (mime, ext, payload) in enumerate(cases):
@@ -1063,7 +1070,7 @@ class Browse(unittest.TestCase):
         host.tap_label('Diagnostics')
         self.assertIn('DEBUG', host.texts())
         host.tap_label('Export logs')
-        logfile = work / 'app' / 'opdsbrowser.log'
+        logfile = work / 'app' / 'opds.log'
         self.assertTrue(logfile.exists())
         text = logfile.read_text()
         self.assertIn('net', text)

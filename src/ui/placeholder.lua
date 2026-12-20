@@ -1,3 +1,4 @@
+local S = dofile('src/viewmodels/state.lua')
 local Text = dofile('src/ui/text.lua')
 
 local Placeholder = {}
@@ -66,6 +67,14 @@ local advance = function(state)
   return state, math.floor(state / 65536)
 end
 
+local can_pattern = function(g)
+  if not (g and g.pattern) then
+    return false
+  end
+  local caps = S.ctx and S.ctx.capabilities
+  return not (caps and caps.pattern == false)
+end
+
 local tiles = function(g, state, x, y, w, h)
   local n = w > 80 and 7 or (w > 60 and 5 or 4)
   local cell = math.min(math.floor(w / n), math.floor(h / n))
@@ -86,7 +95,7 @@ local tiles = function(g, state, x, y, w, h)
         for pass = 1, 2 do
           local c = pass == 1 and col or (n - col + 1)
           local px, py = ox + (c - 1) * cell, oy + (row - 1) * cell
-          if pick == 2 then
+          if pick == 2 or not can_pattern(g) then
             g:rect(px, py, cell - 1, cell - 1, RECT_INK)
           else
             state, r = advance(state)
@@ -96,8 +105,12 @@ local tiles = function(g, state, x, y, w, h)
       end
     end
   end
-  if shaded == 0 and g.pattern then
-    g:pattern(ox, oy, cell - 1, cell - 1, { density = 16 })
+  if shaded == 0 then
+    if can_pattern(g) then
+      g:pattern(ox, oy, cell - 1, cell - 1, { density = 16 })
+    else
+      g:rect(ox, oy, cell - 1, cell - 1, RECT_INK)
+    end
   end
   return state
 end
