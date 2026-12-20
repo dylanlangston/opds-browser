@@ -50,6 +50,32 @@ The streaming/async toolkit (`src/async.lua`, `src/stream.lua`,
 `src/async_seq.lua`, `src/image/codec.lua`) is described in
 [docs/TOOLKIT.md](docs/TOOLKIT.md).
 
+## Commit messages
+
+Use [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+Common types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`,
+`ci`, `chore`, `style`, `revert`. Keep the description imperative and under
+about 72 characters; put the why in the body and mark breaking changes with
+`!` after the type/scope or a `BREAKING CHANGE:` footer.
+
+Examples:
+
+```
+feat(cache): add packed lossless LRU cover cache
+fix(theme): preserve image colors on dark hosts
+perf(image): speed up codecs with row-window layouts
+docs(contributing): require conventional commits
+```
+
 ## The loop
 
 1. Write a failing test that describes the bug or the new behavior.
