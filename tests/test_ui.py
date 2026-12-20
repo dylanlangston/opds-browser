@@ -718,6 +718,25 @@ class Browse(unittest.TestCase):
         self.assertFalse(any('Saved' in t for t in host.texts()))
         self.assertTrue(saved[0].name.endswith('.epu'))
 
+
+    def test_leaving_cancels_work_and_flushes_logs(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (404, b'missing', {}),
+        }
+        host, work = boot(catalog(routes), settings=settings_text(ROOT_URL, log='debug'))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        host.leave()
+        logfile = work / 'app' / 'opds.log'
+        self.assertTrue(logfile.exists(), 'leave flushes the log file')
+        self.assertIn('leaving', logfile.read_text())
+
     def test_a_notification_slides_in(self):
         routes = {
             ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),

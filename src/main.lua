@@ -20,6 +20,9 @@ local GUARD = dofile('src/guard.lua')
 local ALERT = dofile('src/ui/alert.lua')
 local STATUS = dofile('src/views/status.lua')
 local COVERCACHE = dofile('src/viewmodels/covercache.lua')
+local COVERS = dofile('src/viewmodels/covers.lua')
+local DOWNLOAD = dofile('src/viewmodels/download.lua')
+local MARQUEE = dofile('src/viewmodels/marquee.lua')
 
 local VIEWS = {
   home = HOME,
@@ -173,6 +176,14 @@ end
 
 function on_leave()
   LOG.info('app', 'leaving')
+  CATALOG.cancel()
+  DOWNLOAD.cancel()
+  COVERS.cancel()
+  MARQUEE.stop()
+  S.anim = nil
+  S.busy = false
+  S.pulse_on = false
+  Async.cancel_all()
   COVERCACHE.flush()
   LOG.flush()
 end

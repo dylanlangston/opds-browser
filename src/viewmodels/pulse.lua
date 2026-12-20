@@ -1,5 +1,6 @@
 local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
+local GUARD = dofile('src/guard.lua')
 
 local Pulse = {}
 
@@ -16,9 +17,13 @@ Pulse.start = function()
     end
     S.pulse = ((S.pulse or 0) + 1) % 3
     H.invalidate()
-    S.ctx:after(900, tick)
+    S.ctx:after(900, function()
+      GUARD.safe(tick)
+    end)
   end
-  S.ctx:after(900, tick)
+  S.ctx:after(900, function()
+    GUARD.safe(tick)
+  end)
 end
 
 return Pulse

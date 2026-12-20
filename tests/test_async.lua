@@ -221,3 +221,15 @@ check(spawn_outer, 'outer task continues after spawning an inner task')
 eq(spawn_value, nil, 'outer task still suspends on await after an inner spawn')
 tick(6)
 eq(spawn_value, 'resumed', 'outer task resumes from await after an inner spawn')
+
+local cancelled_cleanup = false
+Async.spawn(function()
+  Async.sleep(50)
+end, {
+  on_cancel = function()
+    cancelled_cleanup = true
+  end,
+})
+Async.cancel_all()
+check(cancelled_cleanup, 'cancel_all runs task cancellation cleanup')
+eq(Async.pending(), 0, 'cancel_all leaves no pending tasks')

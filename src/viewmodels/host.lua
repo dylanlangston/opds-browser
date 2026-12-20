@@ -2,6 +2,7 @@ local S = dofile('src/viewmodels/state.lua')
 local NET = dofile('src/net.lua')
 local LOG = dofile('src/log.lua')
 local ANIM = dofile('src/viewmodels/anim.lua')
+local GUARD = dofile('src/guard.lua')
 
 local H = {}
 
@@ -37,7 +38,7 @@ end
 
 H.invalidate = function()
   if S.ctx then
-    S.ctx.invalidate()
+    pcall(S.ctx.invalidate, S.ctx)
   end
 end
 
@@ -64,7 +65,9 @@ end
 
 H.invalidate_full = function()
   if S.ctx then
-    S.ctx:invalidate('full')
+    pcall(function()
+      S.ctx:invalidate('full')
+    end)
   end
 end
 
@@ -100,6 +103,9 @@ H.request = function(url, cb, headers, save, method, body, follow)
   if save then
     LOG.verbose('net', 'save ' .. tostring(save.name))
   end
+  local guarded = cb and function(...)
+    return GUARD.safe(cb, ...)
+  end or nil
   return NET.get(S.ctx, url, {
     user = trusted and src.user or nil,
     pass = trusted and src.pass or nil,
@@ -108,7 +114,7 @@ H.request = function(url, cb, headers, save, method, body, follow)
     method = method,
     body = body,
     follow = follow,
-  }, cb)
+  }, guarded)
 end
 
 return H

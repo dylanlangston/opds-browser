@@ -8,6 +8,7 @@ Async.SLICE_MS = 50
 
 local bound, current
 local queue, scheduled, active = {}, false, 0
+local tasks = {}
 
 local function now()
   local clock = bound and bound.clock
@@ -60,6 +61,7 @@ local function finish(task)
     return
   end
   task.done = true
+  tasks[task] = nil
   active = active - 1
   if (task.cancelled or task.error) and task.cleanups then
     for i = #task.cleanups, 1, -1 do
@@ -197,6 +199,7 @@ Async.spawn = function(fn, opts, ...)
     cancelled = false,
   }
   task.co = coroutine.create(fn)
+  tasks[task] = true
   if active == 0 then
     watch('start')
   end
@@ -219,6 +222,25 @@ Async.cancel = function(task)
     task.cancel_hook = nil
   end
   enqueue(task)
+end
+
+Async.cancel_all = function()
+  local list = {}
+  for task in pairs(tasks) do
+    list[#list + 1] = task
+  end
+  for _, task in ipairs(list) do
+    if not task.done then
+      task.cancelled = true
+      if task.cancel_hook then
+        pcall(task.cancel_hook)
+        task.cancel_hook = nil
+      end
+      finish(task)
+    end
+  end
+  queue = {}
+  scheduled = false
 end
 
 Async.checkpoint = function()

@@ -1,4 +1,5 @@
 local S = dofile('src/viewmodels/state.lua')
+local GUARD = dofile('src/guard.lua')
 
 local Anim = {}
 
@@ -26,13 +27,17 @@ Anim.begin = function(kind, frame_ms, steps)
       S.anim = nil
     end
     if S.ctx then
-      S.ctx:invalidate()
+      pcall(S.ctx.invalidate, S.ctx)
     end
     if S.anim then
-      S.ctx:after(frame_ms, tick)
+      S.ctx:after(frame_ms, function()
+        GUARD.safe(tick)
+      end)
     end
   end
-  S.ctx:after(frame_ms, tick)
+  S.ctx:after(frame_ms, function()
+    GUARD.safe(tick)
+  end)
 end
 
 Anim.frame = function(kind)

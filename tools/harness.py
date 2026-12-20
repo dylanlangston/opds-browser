@@ -271,6 +271,7 @@ class Host:
         self.g.on_load(self.g.ctx)
         self._draw = self.L.eval('function() calls = {}; on_draw(ctx, g); return calls end')
         self._fire = self.L.eval('function(t) on_input(ctx, t) end')
+        self._leave = self.L.eval('function() on_leave() end')
         self.draw()
 
     def font(self, name='medium', px=None):
@@ -428,6 +429,9 @@ class Host:
 
     def after(self, ms, fn):
         self.timers.append((self.millis + int(ms), fn))
+
+    def leave(self):
+        self._leave()
 
     def advance(self, ms):
         end = self.millis + int(ms)

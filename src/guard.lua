@@ -9,6 +9,16 @@ Guard.trace = function(err)
   return tostring(err)
 end
 
+Guard.safe = function(fn, ...)
+  local ok, first = xpcall(fn, Guard.trace, ...)
+  if not ok then
+    LOG.error('crash', first)
+    LOG.flush()
+    return nil
+  end
+  return first
+end
+
 Guard.run = function(fn, ...)
   local ok, first = xpcall(fn, Guard.trace, ...)
   if not ok then

@@ -3,6 +3,7 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local OPDS = dofile('src/opds.lua')
 local PAGES = dofile('src/opds/pages.lua')
+local GUARD = dofile('src/guard.lua')
 local DOWNLOAD = dofile('src/viewmodels/download.lua')
 local ANIM = dofile('src/viewmodels/anim.lua')
 local MODELS = dofile('src/models.lua')
@@ -51,6 +52,7 @@ local cancel = function()
   watch('stop')
   S.busy = false
 end
+Catalog.cancel = cancel
 local requeue = function()
   if S.screen == 'feed' and S.feed and S.feed.entries then
     COVERS.queue(S.feed.entries)
@@ -110,7 +112,9 @@ Catalog.fetch = function(url, on_done, slot_name)
           break
         end
         if not (deadline and now() and now() < deadline) then
-          S.ctx:after(1, step)
+          S.ctx:after(1, function()
+            GUARD.safe(step)
+          end)
           return
         end
       end

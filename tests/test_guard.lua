@@ -45,3 +45,13 @@ end)
 eq(ok, false, 'the error is re-raised')
 check(tostring(err):find('boom', 1, true) ~= nil, 'the original message survives')
 check(tostring(err):find('test_guard', 1, true) ~= nil, 'the traceback is included')
+
+local safe_ok = Guard.safe(function()
+  return 7
+end)
+eq(safe_ok, 7, 'safe returns values')
+local soft_ok, soft_res = pcall(Guard.safe, function()
+  error('soft boom')
+end)
+eq(soft_ok, true, 'safe does not re-raise errors')
+eq(soft_res, nil, 'safe returns nil on error')
