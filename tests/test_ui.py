@@ -355,6 +355,43 @@ class Browse(unittest.TestCase):
         expected = Image.open(io.BytesIO(jpeg())).convert('L').resize((w, h))
         self.assertIsNone(ImageChops.difference(shown, expected).getbbox(), 'the cover is untouched')
 
+    def test_system_dark_mode_keeps_covers_original(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>A Covered Book</title>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/a.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/a.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes), dark=True)
+        call = [c for c in host.calls() if c[0] in (b'image', 'image')][0]
+        self.assertTrue(call[4][b'invert'], 'the cover asks the host not to invert it')
+        x, y = int(call[2]), int(call[3])
+        w, h = int(call[4][b'w']), int(call[4][b'h'])
+        path = Path(tempfile.mkdtemp(dir=TMP)) / 'dark-host-cover.png'
+        host.screenshot(path)
+        shown = Image.open(path).crop((x, y, x + w, y + h))
+        expected = Image.open(io.BytesIO(jpeg())).convert('L').resize((w, h))
+        self.assertIsNone(ImageChops.difference(shown, expected).getbbox(), 'the cover is not inverted')
+
+    def test_system_dark_mode_keeps_frame_and_cover_original(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes), dark=True)
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        images = [c for c in host.calls() if c[0] in (b'image', 'image')]
+        self.assertEqual(len(images), 2, 'the book frame and cover are drawn')
+        for call in images:
+            self.assertTrue(call[4][b'invert'], 'frame and cover keep their original colors')
+
     def test_system_dark_mode_is_left_to_the_host(self):
         host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}), dark=True)
         calls = host.calls()

@@ -93,7 +93,7 @@ local draw = function(ctx, g)
   else
     g:clear(0)
   end
-  local canvas = UI.canvas(g, invert, inset)
+  local canvas = UI.canvas(g, invert, inset, system_dark)
   local view = VIEWS[S.screen] or FEED
   view.draw(canvas)
   ALERT.draw(canvas)

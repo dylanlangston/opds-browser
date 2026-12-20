@@ -40,6 +40,16 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
 - **The native image decoder handles small JPEG/PNG/BMP.** It rejects WebP and
   a 1400x2100 JPEG (returns nil); Lua codecs cover those cases.
 
+## Dark mode and images
+
+The firmware's dark mode (`fw/dark=1`, probed via `ctx.device:display().dark`)
+inverts images drawn with `g:image` by default. Passing `{ invert = true }` in
+the draw options cancels that inversion and keeps the image in its original
+colors. `Canvas.proxy` adds `invert = true` for every image draw when the host
+display is dark, so covers, thumbnails and the 3D book frame stay original
+while the surrounding UI follows the selected theme. The test harness models
+the same rule.
+
 ## Measured cost in the emulated firmware
 
 Guest-clock timings (instruction-scaled, same Lua runtime as the device) for

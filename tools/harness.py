@@ -6,7 +6,7 @@ import urllib.request
 from pathlib import Path
 
 from lupa import lua54
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 WIDTH, HEIGHT = 480, 800
 ENTRY = os.environ.get('INKAPP_ENTRY', 'build/index.lua')
@@ -570,6 +570,12 @@ def paint(host, calls):
                 w, h = tget(o, 'w'), tget(o, 'h')
                 if w and h:
                     src = src.resize((int(w), int(h)))
+                if bool(tget(o, 'invert', False)) != host.dark:
+                    if src.mode == 'LA':
+                        inverted = ImageOps.invert(src.getchannel('L'))
+                        src = Image.merge('LA', (inverted, src.getchannel('A')))
+                    else:
+                        src = ImageOps.invert(src)
                 if src.mode == 'LA':
                     im.paste(src.getchannel('L'), (x, y), src.getchannel('A'))
                 else:
