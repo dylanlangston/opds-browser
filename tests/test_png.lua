@@ -68,3 +68,32 @@ eq(err, 'row_size', 'with a row_size error')
 local fok, ferr = bad:finish()
 eq(fok, nil, 'finish refuses a short image')
 eq(ferr, 'row_count', 'with a row_count error')
+
+local fail_sink = {
+  write = function()
+    return nil, 'write_failed'
+  end,
+}
+local fail_enc = PNG.encoder(fail_sink, 2, 1)
+local fok2, ferr2 = fail_enc:row('ab')
+eq(fok2, nil, 'row propagates a failing sink')
+eq(ferr2, 'write_failed', 'with the sink error')
+local fok3 = fail_enc:finish()
+eq(fok3, nil, 'finish propagates a failing sink')
+
+local false_sink = {
+  write = function()
+    return false
+  end,
+}
+local false_enc = PNG.encoder(false_sink, 2, 1)
+local fa = false_enc:row('ab')
+eq(fa, nil, 'a false sink result fails')
+
+local short_png, short_err = PNG.gray(2, 1, 'a')
+eq(short_png, nil, 'PNG.gray refuses short pixel data')
+eq(short_err, 'row_size', 'with a row_size error')
+
+local wide = PNG.gray(70000, 1, string.rep('a', 70000))
+check(type(wide) == 'string' and #wide > 70000, 'wide rows split across deflate blocks and chunks')
+eq(wide:sub(1, 8), '\137PNG\r\n\26\n', 'wide PNG signature')
