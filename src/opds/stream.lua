@@ -176,8 +176,8 @@ Stream.parse = function(text, base)
         summary_bytes = 0
       end
       if #feed.entries < Stream.MAX_ENTRIES then
-        local done = Entry.finish(entry)
-        if done.title ~= '' or done.id ~= nil then
+        local done = Entry.finish(entry, base)
+        if (done.title ~= '' or done.id ~= nil) and Entry.actionable(done) then
           feed.entries[#feed.entries + 1] = done
         end
       end

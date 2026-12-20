@@ -19,6 +19,7 @@ ROOT_URL = 'https://www.gutenberg.org/ebooks.opds/'
 OSD_URL = 'https://www.gutenberg.org/catalog/osd-books.xml'
 SEARCH_URL = 'https://www.gutenberg.org/ebooks/search.opds/?query=alice'
 SHELF_URL = 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads'
+LATEST_URL = 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=release_date'
 BOOK_URL = 'https://www.gutenberg.org/ebooks/11.opds'
 COVER_URL = 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg'
 EPUB_URL = 'https://www.gutenberg.org/ebooks/11.epub'
@@ -157,6 +158,28 @@ class Browse(unittest.TestCase):
         self.assertTrue(any('Project Gutenberg' in t for t in texts), texts)
         for label in ('Popular', 'Latest', 'Random'):
             self.assertIn(label, texts)
+
+    def test_latest_hides_social_follow_entries(self):
+        detail_url = 'https://www.gutenberg.org/ebooks/80012.opds'
+        detail = b'''<feed><title>Corografia</title>
+<entry><title>Corografia detail</title>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://www.gutenberg.org/ebooks/80012.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            LATEST_URL: (200, fixture('gutenberg_latest.opds'), {}),
+            detail_url: (200, detail, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Latest')
+        texts = host.texts()
+        self.assertFalse(any(t.startswith('Follow new books on') for t in texts), texts)
+        self.assertIn('Corografia portugueza', ' '.join(texts))
+        self.assertIn('1/4', texts)
+        host.tap_label('Corografia portugueza')
+        self.assertIn('Corografia detail', host.texts())
+        host.tap_label('Corografia detail')
+        self.assertIn('Download', host.texts())
 
     def test_back_chevron_shows_and_navigates(self):
         routes = {
@@ -1317,7 +1340,11 @@ class Browse(unittest.TestCase):
     def test_a_huge_feed_pages_instead_of_failing(self):
         parts = ['<feed><title>Huge</title>']
         for i in range(1, 401):
-            parts.append('<entry><title>Book %d</title><content>%s</content></entry>' % (i, 'x' * 2500))
+            parts.append(
+                '<entry><title>Book %d</title><content>%s</content>'
+                '<link rel="http://opds-spec.org/acquisition" href="https://books.example.com/%d.epub"/>'
+                '</entry>' % (i, 'x' * 2500, i)
+            )
         parts.append('</feed>')
         host, _ = boot(catalog({ROOT_URL: (200, ''.join(parts).encode(), {})}))
         texts = host.texts()

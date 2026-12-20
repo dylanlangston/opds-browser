@@ -90,6 +90,11 @@ local skip_entry = function(job)
   job.gap_keep = ''
 end
 
+local actionable = function(job, buf, s, stop)
+  local parsed = Stream.parse(buf:sub(s, stop), job.base)
+  return parsed ~= nil and #parsed.entries > 0
+end
+
 local accept = function(job, buf, s, stop)
   local feed = job.feed
   local start_abs = job.buf_at + s - 1
@@ -156,7 +161,10 @@ Pages.step = function(job)
         stop = nil
       end
       if stop then
-        local ok = accept(job, buf, 1, stop)
+        local ok = true
+        if actionable(job, buf, 1, stop) then
+          ok = accept(job, buf, 1, stop)
+        end
         pos = stop + 1
         job.in_entry = false
         if not ok then
@@ -201,10 +209,14 @@ Pages.step = function(job)
           stop = nil
         end
         if stop then
-          local ok = accept(job, buf, s, stop)
-          pos = stop + 1
-          if not ok then
-            break
+          if actionable(job, buf, s, stop) then
+            local ok = accept(job, buf, s, stop)
+            pos = stop + 1
+            if not ok then
+              break
+            end
+          else
+            pos = stop + 1
           end
         elseif #buf - s + 1 > Pages.MAX_ENTRY_BYTES then
           local n = find_entry(buf, s + 1)

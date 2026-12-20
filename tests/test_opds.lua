@@ -25,6 +25,21 @@ for _, e in ipairs(root.entries) do
 end
 check(saw_data_thumb, 'data: thumbnails ignored')
 
+local latest = assert(
+  OPDS.parse(
+    fixture('gutenberg_latest.opds'),
+    'https://www.gutenberg.org/ebooks/search.opds/?sort_order=release_date'
+  )
+)
+eq(#latest.entries, 25, 'non-book entries are filtered from the latest feed')
+check(
+  latest.entries[1].title:find('Corografia portugueza', 1, true) ~= nil,
+  'the first latest entry is a real book'
+)
+for _, e in ipairs(latest.entries) do
+  check(not e.title:find('Follow new books on', 1, true), 'social follow entry hidden')
+end
+
 local b = assert(OPDS.parse(fixture('gutenberg_book.opds'), 'https://www.gutenberg.org/ebooks/11.opds'))
 local book = b.entries[1]
 eq(book.title, "Alice's Adventures in Wonderland", 'book title')
@@ -58,15 +73,42 @@ eq(s.entries[1].cover, 'https://x.org/opds/covers/1.jpg', 'data: thumbnail ignor
 eq(s.entries[2].navigation, 'https://x.org/opds/shelf', 'navigation entry')
 eq(OPDS.search_url(s, 'a b&c'), 'https://x.org/opds/search?q=a%20b%26c', 'search template filled')
 
+local filtered = assert(OPDS.parse(
+  [[<feed xmlns="http://www.w3.org/2005/Atom"><title>Filtered</title>
+  <entry><title>Follow on social</title><id>https://social.example/page</id>
+    <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="https://social.example/page"/>
+  </entry>
+  <entry><title>Empty</title><content type="text">Nothing to open</content></entry>
+  <entry><title>Local shelf</title><link rel="subsection" href="/opds/shelf"/></entry>
+  <entry><title>Other host book</title>
+    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://cdn.example.com/book.epub"/>
+  </entry>
+</feed>]],
+  'https://x.org/opds/'
+))
+eq(#filtered.entries, 2, 'entries with no acquisition or local catalog link are filtered')
+eq(filtered.entries[1].title, 'Local shelf', 'same-host navigation stays')
+eq(filtered.entries[2].title, 'Other host book', 'acquisition on another host stays')
+
+local www = assert(
+  OPDS.parse(
+    [[<feed><entry><title>Shelf</title><link rel="subsection" href="https://x.org/opds/shelf"/></entry></feed>]],
+    'https://www.x.org/opds/'
+  )
+)
+eq(www.entries[1] and www.entries[1].title, 'Shelf', 'www host alias stays local')
+
 local nohref = assert(OPDS.parse(
   [[<feed><title>X</title><entry><title>T</title>
   <link rel="http://opds-spec.org/image" type="image/jpeg"/>
   <link rel="http://opds-spec.org/acquisition" type="application/epub+zip"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/ok.epub"/>
   </entry></feed>]],
   'https://x.org/'
 ))
 eq(nohref.entries[1].cover, nil, 'image link without href ignored')
-eq(#nohref.entries[1].acquisitions, 0, 'links without href are dropped')
+eq(#nohref.entries[1].acquisitions, 1, 'links without href are dropped')
+eq(nohref.entries[1].acquisitions[1].href, 'https://x.org/ok.epub', 'a valid acquisition stays')
 
 local tmpl = OPDS.parse_search_description(
   [[<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><Url type="application/atom+xml" template="https://x.org/search?q={searchTerms}&amp;lang=en"/></OpenSearchDescription>]]
@@ -150,6 +192,21 @@ end
 huge[#huge + 1] = '</feed>'
 local huge_text = table.concat(huge)
 
+local latest_text = fixture('gutenberg_latest.opds')
+local latest_base = 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=release_date'
+local latest_feed = assert(PAGES.open(file_backend(latest_text, 13), 'latest.tmp', latest_base, 7))
+eq(#latest_feed.pages, 4, 'filtered entries do not add pages')
+eq(#latest_feed.entries, 7, 'the first page holds a full shelf of books')
+check(
+  latest_feed.entries[1].title:find('Corografia portugueza', 1, true) ~= nil,
+  'the first page starts with the first book'
+)
+local latest_last = assert(PAGES.page(file_backend(latest_text, 13), latest_feed, 4, 7))
+eq(#latest_last, 4, 'the last page holds the remaining books')
+for _, e in ipairs(latest_feed.entries) do
+  check(not e.title:find('Follow new books on', 1, true), 'paged first page hides follow entries')
+end
+
 local pf = assert(PAGES.open(file_backend(huge_text, 13), 'f.tmp', 'https://x.org/opds/', 7))
 eq(#pf.entries, 7, 'only the first page is materialized')
 eq(pf.entries[1].title, 'Book 1', 'first entry of the page')
@@ -194,13 +251,17 @@ eq(stepped.page_next, 2, 'stepping keeps pagination')
 
 local nested = assert(
   OPDS.parse(
-    '<feed><title>X</title><entry><title>B</title><content type="xhtml"><div><p>Hello <b>world</b></p></div></content></entry></feed>',
+    '<feed><title>X</title><entry><title>B</title><link rel="http://opds-spec.org/acquisition" href="https://x.org/b.epub"/><content type="xhtml"><div><p>Hello <b>world</b></p></div></content></entry></feed>',
     'https://x.org/'
   )
 )
 eq(nested.entries[1].summary, 'Hello world', 'nested xhtml summary text')
 
-local parts = { '<feed><title>Long</title><entry><title>Long</title><content type="xhtml">' }
+local parts = {
+  '<feed><title>Long</title><entry><title>Long</title>'
+    .. '<link rel="http://opds-spec.org/acquisition" href="https://x.org/long.epub"/>'
+    .. '<content type="xhtml">',
+}
 local expect = {}
 for i = 1, 120 do
   parts[#parts + 1] = '<p>Line ' .. i .. ' &amp; more</p>'
@@ -300,7 +361,9 @@ eq(wide_err, 'malformed', 'over-wide feed reports malformed')
 local long_xml = '<feed><title>' .. string.rep('t', STREAM.MAX_FIELD_BYTES * 2) .. '</title></feed>'
 local capped_title = assert(OPDS.parse(long_xml, 'https://x.org/'))
 eq(#capped_title.title, STREAM.MAX_FIELD_BYTES, 'feed title text is capped')
-local big_summary = '<feed><entry><title>B</title><content>'
+local big_summary = '<feed><entry><title>B</title>'
+  .. '<link rel="http://opds-spec.org/acquisition" href="https://x.org/b.epub"/>'
+  .. '<content>'
   .. string.rep('s', STREAM.MAX_SUMMARY_BYTES * 2)
   .. '</content></entry></feed>'
 local capped_summary = assert(OPDS.parse(big_summary, 'https://x.org/'))
