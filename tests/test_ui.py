@@ -1182,8 +1182,10 @@ class Browse(unittest.TestCase):
         posts = [x for x in seen if x[1] == 'POST']
         self.assertEqual(len(posts), 1)
         self.assertIn(b'csrf_token=tok123', posts[0][2])
-        cached = list((work / 'app').glob('cover_*_7.png'))
-        self.assertEqual(len(cached), 1, 'the cover is cached under its origin key')
+        index = work / 'app' / 'cpack.idx'
+        self.assertTrue(index.exists(), 'the packed cache index exists')
+        self.assertIn('759018_7 ', index.read_text(), 'the cover is cached under its origin key')
+        self.assertTrue(list((work / 'app').glob('pack*.bin')), 'a pack file was written')
 
         again_log = []
         again_routes = {
@@ -1197,7 +1199,8 @@ class Browse(unittest.TestCase):
         again.tap_label('Settings')
         again.tap_label('Diagnostics')
         again.tap_label('Cover cache')
-        self.assertEqual(list((work / 'app').glob('cover_*.png')), [])
+        self.assertFalse(list((work / 'app').glob('pack*.bin')), 'clear removes the pack files')
+        self.assertFalse((work / 'app' / 'cpack.idx').exists(), 'clear removes the cache index')
         again.key('back')
         again.key('back')
         again.tap_label('Session Book')
@@ -1265,7 +1268,9 @@ class Browse(unittest.TestCase):
         self.assertEqual(kinds(host).count('image'), 1, 'the small webp cover decodes')
         self.assertIn('https://calibre.example.com/cover/7/sm', seen)
         self.assertNotIn('https://calibre.example.com/cover/7/og', seen, 'the big original is not needed')
-        self.assertEqual(len(list((work / 'app').glob('cover_*_7.png'))), 1, 'the cover is cached')
+        index = work / 'app' / 'cpack.idx'
+        self.assertTrue(index.exists() and '759018_7 ' in index.read_text(), 'the cover is cached in the pack')
+        self.assertTrue(list((work / 'app').glob('pack*.bin')), 'a pack file was written')
 
     def test_a_loaded_cover_is_not_fetched_again(self):
         log = []

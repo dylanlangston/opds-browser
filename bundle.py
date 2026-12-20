@@ -15,7 +15,7 @@ ORDER = [
     'theme',
     'models/mime', 'models/settings', 'models/source', 'models/book', 'models/download', 'models',
     'store',
-    'viewmodels/state', 'viewmodels/anim', 'net', 'viewmodels/host',
+    'viewmodels/state', 'viewmodels/anim', 'net', 'viewmodels/host', 'packstore',
     'ui/text', 'ui/placeholder', 'ui/widgets', 'ui/header', 'ui/feedback', 'ui/canvas', 'ui', 'ui/alert',
     'viewmodels/nav', 'viewmodels/pulse', 'viewmodels/session',
     'viewmodels/covercache', 'viewmodels/webcover', 'viewmodels/covers', 'viewmodels/catalog',

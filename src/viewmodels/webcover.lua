@@ -18,18 +18,6 @@ Webcover.SM_PIXELS = 50000
 
 local counter = 0
 
-local read_string = function(reader)
-  local parts = {}
-  while true do
-    local chunk = reader:read(Stream.CHUNK)
-    if not chunk then
-      break
-    end
-    parts[#parts + 1] = chunk
-  end
-  return table.concat(parts)
-end
-
 Webcover.fetch = function(cover_url)
   local base = Session.origin(cover_url)
   local id = tostring(cover_url):match('/cover/(%d+)')
@@ -45,27 +33,30 @@ Webcover.fetch = function(cover_url)
   counter = counter + 1
   local n = tostring(counter % 1000)
   local tmp, sm_tmp = 'o' .. n .. '.tmp', 's' .. n .. '.tmp'
-  local cache_name = Covercache.name(key)
   local settled = false
-  local cleanup = function(remove_cache)
+  local pack_writer = nil
+  local cleanup = function()
     pcall(function()
       S.ctx.files:remove(tmp)
       S.ctx.files:remove(sm_tmp)
-      if remove_cache then
-        S.ctx.files:remove(cache_name)
-      end
     end)
   end
   Async.on_cancel(function()
+    if pack_writer then
+      pcall(function()
+        pack_writer:abort()
+      end)
+      pack_writer = nil
+    end
     if not settled then
-      cleanup(true)
+      cleanup()
     end
   end)
   local source = H.source()
   local cookie = Session.login(source, base)
   if not cookie then
     LOG.debug('webcover', 'login failed #' .. id)
-    cleanup(true)
+    cleanup()
     settled = true
     return nil
   end
@@ -75,7 +66,7 @@ Webcover.fetch = function(cover_url)
   if not sm_err and Stream.bytes(S.ctx, sm_tmp):size() > 0 then
     local ok, png = pcall(Codec.png_bytes, Stream.bytes(S.ctx, sm_tmp), { max_pixels = Webcover.SM_PIXELS })
     if ok and png then
-      cleanup(false)
+      cleanup()
       settled = true
       LOG.info('webcover', 'small webp #' .. id .. ' ' .. #png .. ' bytes')
       Covercache.save(key, png)
@@ -94,7 +85,7 @@ Webcover.fetch = function(cover_url)
   }, { to = 'files', name = tmp, max_bytes = Webcover.MAX_BYTES, keep = true })
   if err then
     LOG.warn('webcover', 'download failed #' .. id .. ' ' .. tostring(err))
-    cleanup(true)
+    cleanup()
     settled = true
     return nil
   end
@@ -105,11 +96,12 @@ Webcover.fetch = function(cover_url)
     local job, jerr = JPEG.open(src)
     if not job then
       LOG.warn('webcover', 'decode failed #' .. id .. ' ' .. tostring(jerr))
-      cleanup(true)
+      cleanup()
       settled = true
       return nil
     end
-    local writer = Stream.writer(S.ctx, cache_name, { chunk = 8192 })
+    local writer = Covercache.writer(key)
+    pack_writer = writer
     local enc = PNG.encoder(writer, job.width, job.height)
     local ok, rerr = job:run(function(row)
       if Async.cancelled() then
@@ -129,36 +121,46 @@ Webcover.fetch = function(cover_url)
     end
     if not ok then
       LOG.warn('webcover', 'encode failed #' .. id .. ' ' .. tostring(rerr))
-      cleanup(true)
+      pcall(function()
+        writer:abort()
+      end)
+      pack_writer = nil
+      cleanup()
       settled = true
       return nil
     end
-    cleanup(false)
+    pack_writer = nil
+    cleanup()
     settled = true
     Covercache.touch(key, writer.written or 0)
     Covercache.prune()
-    local png = read_string(Stream.reader(S.ctx, cache_name))
+    local png = Covercache.load(key)
+    if not png then
+      return nil
+    end
     LOG.info('webcover', 'cover #' .. id .. ' ' .. #png .. ' bytes')
     pcall(LOG.flush)
     return png
   end
   if fmt == 'png' or fmt == 'bmp' then
     local reader = Stream.reader(S.ctx, tmp)
-    local writer = Stream.writer(S.ctx, cache_name, { chunk = 8192 })
+    local writer = Covercache.writer(key)
+    pack_writer = writer
     local copied = Stream.copy(reader, writer)
+    pack_writer = nil
     if not copied then
-      cleanup(true)
+      cleanup()
       settled = true
       return nil
     end
-    cleanup(false)
+    cleanup()
     settled = true
     Covercache.touch(key, copied)
     Covercache.prune()
-    return read_string(Stream.reader(S.ctx, cache_name))
+    return Covercache.load(key)
   end
   LOG.debug('webcover', 'unsupported original cover #' .. id .. ' ' .. tostring(fmt))
-  cleanup(true)
+  cleanup()
   settled = true
   return nil
 end
