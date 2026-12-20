@@ -15,7 +15,11 @@ local Prefs = {}
 Prefs.MAX_SOURCES = STORE.MAX_SOURCES
 
 Prefs.save = function()
-  STORE.save(S.ctx, S.settings, S.sources)
+  local ok = STORE.save(S.ctx, S.settings, S.sources)
+  if not ok then
+    LOG.warn('prefs', 'save failed')
+  end
+  return ok
 end
 
 Prefs.open_source = function(i)
@@ -29,7 +33,13 @@ Prefs.edit_source = function(i, field, title)
     return
   end
   S.ctx.input:text({ title = title, text = tostring(src[field] or '') }, function(_, value)
-    src[field] = value or ''
+    if value == nil or value == false then
+      return
+    end
+    src[field] = tostring(value)
+    if field == 'url' or field == 'user' or field == 'pass' then
+      S.web = nil
+    end
     Prefs.save()
     if i == S.settings.active and field == 'url' then
       S.reload = true
@@ -54,6 +64,7 @@ Prefs.delete_source = function(i)
     return
   end
   local was_active = S.settings.active == i
+  S.web = nil
   table.remove(S.sources, i)
   if S.settings.active > i then
     S.settings.active = S.settings.active - 1
@@ -103,7 +114,14 @@ end
 
 Prefs.edit = function(field, title)
   S.ctx.input:text({ title = title, text = tostring(S.settings[field] or '') }, function(_, value)
-    S.settings[field] = value or ''
+    if value == nil or value == false then
+      return
+    end
+    value = tostring(value)
+    if field == 'folder' and not STORE.valid_folder(value) then
+      return
+    end
+    S.settings[field] = value
     Prefs.save()
     H.invalidate()
   end)

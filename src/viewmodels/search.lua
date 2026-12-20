@@ -3,6 +3,7 @@ local H = dofile('src/viewmodels/host.lua')
 local OPDS = dofile('src/opds.lua')
 local PAGES = dofile('src/opds/pages.lua')
 local CATALOG = dofile('src/viewmodels/catalog.lua')
+local COVERS = dofile('src/viewmodels/covers.lua')
 local LOG = dofile('src/log.lua')
 local NAV = dofile('src/viewmodels/nav.lua')
 
@@ -28,20 +29,20 @@ end
 
 local template_ready = function(next_fn)
   local link = S.feed and S.feed.search
-  local fallback = function()
-    S.search_template = S.search_template or guess_template()
-    next_fn()
-  end
   if link and (S.feed.search_type or ''):find('opensearchdescription', 1, true) then
+    S.search_template = nil
     H.request(link, function(body, err)
       if body and not err then
         S.search_template = OPDS.parse_search_description(body)
       end
-      fallback()
+      if not S.search_template then
+        S.search_template = guess_template()
+      end
+      next_fn()
     end)
   else
-    S.search_template = link
-    fallback()
+    S.search_template = link or guess_template()
+    next_fn()
   end
 end
 
@@ -53,6 +54,7 @@ Search.url = function(query)
 end
 
 Search.open_results = function(url)
+  S.results = nil
   CATALOG.fetch(url, function(feed)
     S.results = feed
   end, 'search.tmp')
@@ -72,6 +74,7 @@ Search.page = function(delta)
   feed.entries = entries
   feed.page_next = feed.pages[page + 1] and page + 1 or nil
   feed.page_prev = page > 1 and page - 1 or nil
+  COVERS.queue(entries)
   H.invalidate()
 end
 
@@ -85,7 +88,10 @@ end
 
 Search.edit = function()
   S.ctx.input:text({ title = H.T('search.title'), text = S.query }, function(_, value)
-    S.query = value or ''
+    if value == nil or value == false then
+      return
+    end
+    S.query = tostring(value)
     if S.query ~= '' then
       Search.run()
     end

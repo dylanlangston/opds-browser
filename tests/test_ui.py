@@ -708,9 +708,6 @@ class Browse(unittest.TestCase):
         stem, ext = saved[0].name.rsplit('.', 1)
         self.assertLessEqual(len(stem), 8, saved[0].name)
         self.assertLessEqual(len(ext), 3, saved[0].name)
-        stem, ext = saved[0].name.rsplit('.', 1)
-        self.assertLessEqual(len(stem), 8, saved[0].name)
-        self.assertLessEqual(len(ext), 3, saved[0].name)
         panel = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']
                  and c[5][b'color'] == 0]
         self.assertTrue(panel, 'the notification has a paper background')
@@ -1078,6 +1075,71 @@ class Browse(unittest.TestCase):
         text = logfile.read_text()
         self.assertIn('net', text)
         self.assertIn(EPUB_URL, text)
+
+
+    def test_cancelling_text_input_keeps_values(self):
+        routes = {ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}
+        host, work = boot(catalog(routes))
+        host.tap_label('Settings')
+        host.tap_label('Save to')
+        host.cancel_text()
+        host.tap_label('Edit')
+        host.tap_label('Catalog address')
+        host.cancel_text()
+        host.key('back')
+        host.tap_label('Theme')
+        stored = (work / 'app' / 'settings.txt').read_text()
+        self.assertIn('folder=Downloads', stored)
+        self.assertIn('s.1.url=' + ROOT_URL, stored)
+        self.assertNotIn('folder=', stored.replace('folder=Downloads', ''))
+
+    def test_invalid_save_folder_is_ignored(self):
+        routes = {ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}
+        host, work = boot(catalog(routes))
+        host.tap_label('Settings')
+        host.tap_label('Save to')
+        host.type_text('../escape')
+        host.tap_label('Theme')
+        stored = (work / 'app' / 'settings.txt').read_text()
+        self.assertIn('folder=Downloads', stored)
+        self.assertNotIn('escape', stored)
+
+    def test_switching_sources_drops_the_old_search_template(self):
+        a_feed = (b'<feed><title>A</title>'
+                  b'<link rel="search" type="application/opensearchdescription+xml" href="https://a.example/osd.xml"/>'
+                  b'</feed>')
+        b_feed = (b'<feed><title>B</title>'
+                  b'<link rel="search" type="application/opensearchdescription+xml" href="https://b.example/osd.xml"/>'
+                  b'</feed>')
+        osd = (b'<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">'
+               b'<Url type="application/atom+xml" template="https://a.example/find?q={searchTerms}"/>'
+               b'</OpenSearchDescription>')
+        results = b'<feed><title>Results</title></feed>'
+        stored = ('v=2\nactive=1\nfolder=Downloads\ns.1.name=Alpha\ns.1.url=https://a.example/opds/'
+                  '\ns.2.name=Beta\ns.2.url=https://b.example/opds/\n')
+        log = []
+        routes = {
+            'https://a.example/opds/': (200, a_feed, {}),
+            'https://a.example/osd.xml': (200, osd, {}),
+            'https://a.example/find?q=alice': (200, results, {}),
+            'https://b.example/opds/': (200, b_feed, {}),
+            'https://b.example/osd.xml': (500, b'no', {}),
+            'https://b.example/opds/search?query=alice': (200, results, {}),
+        }
+        host, _ = boot(catalog(routes, log), settings=stored, enter=False)
+        host.tap_label('Alpha')
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        self.assertTrue(any(u.startswith('https://a.example/find') for u, _ in log), log)
+        host.key('back')
+        host.key('back')
+        host.tap_label('Beta')
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        urls = [u for u, _ in log]
+        self.assertTrue(any(u.startswith('https://b.example/opds/search') for u in urls), urls)
+        self.assertEqual(sum(1 for u in urls if u.startswith('https://a.example/find')), 1,
+                         'the old source template is not reused')
 
     def test_swiping_the_shelf_pages(self):
         parts = ['<feed><title>Long</title>']

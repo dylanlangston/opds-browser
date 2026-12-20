@@ -10,6 +10,16 @@ local DEFAULT_URL = 'https://www.gutenberg.org/ebooks.opds/'
 Store.VERSION = 2
 Store.MAX_SOURCES = 64
 
+Store.valid_folder = function(value)
+  if type(value) ~= 'string' or value == '' or value == '.' or value == '..' or #value > 64 then
+    return false
+  end
+  if value:find('/', 1, true) or value:find(string.char(92), 1, true) then
+    return false
+  end
+  return value:find(string.char(0), 1, true) == nil
+end
+
 local MIGRATIONS = {}
 
 MIGRATIONS[1] = function(kv)
@@ -101,8 +111,10 @@ Store.load = function(ctx)
     out[name] = meta.default_value
   end
   local kv = {}
-  local text = ctx.storage:read('settings.txt')
-  if type(text) == 'string' then
+  local ok, text = pcall(function()
+    return ctx.storage:read('settings.txt')
+  end)
+  if ok and type(text) == 'string' then
     for line in (text .. '\n'):gmatch('([^\n]*)\n') do
       local k, v = line:match('^([%w_.]+)=(.*)$')
       if k then
@@ -110,7 +122,13 @@ Store.load = function(ctx)
       end
     end
   end
-  out.version = math.floor(tonumber(kv.v) or 1)
+  local version = tonumber(kv.v)
+  if not version or version ~= version or version < 1 then
+    version = 1
+  elseif version > 1000000 then
+    version = 1000000
+  end
+  out.version = math.floor(version)
   out.future = out.version > Store.VERSION
   migrate(kv, out.version)
   local T = I18N.new({ setting = kv.lang, locale = I18N.locale_of(ctx) })
@@ -147,7 +165,7 @@ Store.load = function(ctx)
   if out.active < 1 or out.active > #out.sources then
     out.active = 1
   end
-  if out.folder == '' then
+  if not Store.valid_folder(out.folder) then
     out.folder = SETTING_FIELDS.folder.default_value
   end
   return out
@@ -169,7 +187,10 @@ Store.save = function(ctx, settings, sources)
       lines[#lines + 1] = 's.' .. n .. '.' .. name .. '=' .. escape(value)
     end
   end
-  return ctx.storage:write('settings.txt', table.concat(lines, '\n'))
+  local ok, result = pcall(function()
+    return ctx.storage:write('settings.txt', table.concat(lines, '\n'))
+  end)
+  return ok and result ~= false and result ~= nil
 end
 
 Store.DEFAULT_URL = DEFAULT_URL

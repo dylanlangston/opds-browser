@@ -378,6 +378,11 @@ class Host:
         self.pending_input = None
         fn(self.g.ctx, s.encode('utf-8'))
 
+    def cancel_text(self):
+        opts, fn = self.pending_input
+        self.pending_input = None
+        fn(self.g.ctx, None)
+
     def initial_text(self):
         opts, _ = self.pending_input
         return text(tget(opts, 'text', ''))

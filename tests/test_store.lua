@@ -81,3 +81,37 @@ Store.save(ctx, Store.load(ctx), Store.load(ctx).sources)
 local upgraded = Store.load(ctx)
 eq(upgraded.version, Store.VERSION, 'saving rewrites the current version')
 eq(upgraded.sources[1].user, 'bob', 'v1 credentials survive the upgrade')
+
+check(Store.valid_folder('Downloads'), 'a plain folder name is valid')
+check(not Store.valid_folder(''), 'empty folder rejected')
+check(not Store.valid_folder('..'), 'parent folder rejected')
+check(not Store.valid_folder('a/b'), 'slash rejected')
+check(not Store.valid_folder('a\\b'), 'backslash rejected')
+
+files['settings.txt'] = 'v=-1e999\nfolder=../x\ns.1.url=https://x.example/opds/\n'
+local weird = Store.load(ctx)
+eq(weird.version, 1, 'a huge negative version clamps to 1')
+eq(weird.folder, 'Downloads', 'a path-like folder falls back to the default')
+
+local broken_read = {
+  storage = {
+    read = function()
+      error('disk failed')
+    end,
+    write = function()
+      error('disk failed')
+    end,
+  },
+}
+local fallback = Store.load(broken_read)
+eq(fallback.sources[1].url, 'https://www.gutenberg.org/ebooks.opds/', 'read errors fall back')
+eq(Store.save(broken_read, settings, sources), false, 'write errors are reported as failure')
+local nope = {
+  storage = {
+    read = function() end,
+    write = function()
+      return false
+    end,
+  },
+}
+eq(Store.save(nope, settings, sources), false, 'a false host write result is a failure')

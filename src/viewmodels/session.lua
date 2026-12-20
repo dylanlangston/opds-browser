@@ -49,18 +49,18 @@ end
 
 -- Returns the cookie header or nil; suspends the caller task while awaiting.
 Session.login = function(source, base)
-  S.web = S.web or {}
-  if S.web[base] ~= nil then
-    return S.web[base] or nil
-  end
-  if not source or source.user == '' then
+  if not source or source.user == '' or not base then
     return nil
+  end
+  S.web = S.web or {}
+  local cached = S.web[source]
+  if cached and cached.base == base then
+    return cached.cookie
   end
   LOG.info('web', 'login ' .. base)
   local body, err, headers = Session.request(base .. '/login')
   local csrf = not err and body and csrf_of(body)
   if not csrf then
-    S.web[base] = false
     return nil
   end
   local jar = {}
@@ -76,17 +76,18 @@ Session.login = function(source, base)
     ['Content-Type'] = 'application/x-www-form-urlencoded',
     ['Cookie'] = jar_text(jar),
   }, nil, 'POST', form, false)
-  -- await_request returns (body, err, headers, nbytes, status)
   if err2 then
-    S.web[base] = false
     return nil
   end
   merge(jar, headers2)
   LOG.debug('web', 'posted credentials')
-  local _, _, headers3 = Session.request(source.url)
+  local _, _, headers3 = Session.request(source.url, { ['Cookie'] = jar_text(jar) })
   merge(jar, headers3)
-  S.web[base] = jar_text(jar) ~= '' and jar_text(jar) or false
-  return S.web[base] or nil
+  local cookie = jar_text(jar) ~= '' and jar_text(jar) or nil
+  if cookie then
+    S.web[source] = { base = base, cookie = cookie }
+  end
+  return cookie
 end
 
 return Session
