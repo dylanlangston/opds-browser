@@ -12,4 +12,5 @@ site/node_modules/
 site/dist/
 site/public/opdsbrowser.lua
 site/public/icon.png
+site/public/og-banner.png
 site/public/screenshots/

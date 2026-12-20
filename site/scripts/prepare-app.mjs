@@ -23,6 +23,7 @@ const minified = execFileSync(process.execPath, ['tools/minify.js', 'build/index
 writeFileSync(join(publicRoot, 'opdsbrowser.lua'), minified);
 
 copyAsset(join(repoRoot, 'icon.png'), join(publicRoot, 'icon.png'));
+copyAsset(join(siteRoot, 'og-banner.png'), join(publicRoot, 'og-banner.png'));
 
 const shots = join(publicRoot, 'screenshots');
 rmSync(shots, { recursive: true, force: true });
@@ -40,4 +41,4 @@ for (const name of [
 }
 copyAsset(join(repoRoot, 'screenshots', 'flows', '00-demo.gif'), join(shots, 'demo.gif'));
 
-console.log('prepared site assets (opdsbrowser.lua, screenshots)');
+console.log('prepared site assets (opdsbrowser.lua, screenshots, og-banner)');

@@ -24,8 +24,10 @@ npm run preview  # preview the production build
   (with a cross-origin `<img>` fallback for cover hosts without CORS headers),
   Canvas 2D drawing, timers, input and the app download hooks.
 - `scripts/prepare-app.mjs` runs `bundle.py`, minifies the bundle with
-  `tools/minify.js`, and copies `opdsbrowser.lua`, the icon, screenshots and the
-  demo GIF into `public/` before dev/build.
+  `tools/minify.js`, and copies `opdsbrowser.lua`, the icon, screenshots, the
+  demo GIF and the Open Graph banner into `public/` before dev/build.
+- `og-banner.png` is the 1200×630 social card referenced by the meta tags in
+  `index.html`; regenerate it with `.venv/bin/python tools/og_banner.py`.
 
 ## Behaviour notes
 

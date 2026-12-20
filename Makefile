@@ -87,6 +87,7 @@ test: bundle ## Lua unit tests and emulator UI tests.
 	$(PY) tests/run_tests.py
 	$(PY) tests/test_ui.py
 	$(PY) tests/test_images.py
+	$(PY) tests/test_site.py
 
 test-min: minify ## Run the UI tests against the minified bundle.
 	INKAPP_ENTRY=build/index.min.lua $(PY) tests/test_ui.py
