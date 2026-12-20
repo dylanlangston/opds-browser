@@ -1141,6 +1141,120 @@ class Browse(unittest.TestCase):
         self.assertEqual(sum(1 for u in urls if u.startswith('https://a.example/find')), 1,
                          'the old source template is not reused')
 
+
+    def test_a_failed_cover_is_retried_after_returning_to_the_feed(self):
+        attempts = []
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>Retry Cover</title>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/retry.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+
+        def cover(url, headers):
+            attempts.append(url)
+            if len(attempts) == 1:
+                return 500, b'not yet', {}
+            return 200, jpeg(), {}
+
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/retry.jpg': cover,
+        }
+        host, work = boot(catalog(routes))
+        self.assertEqual(len(attempts), 1, 'the first cover fetch is attempted')
+        self.assertEqual(list((work / 'app').glob('k*.tmp')), [], 'failed cover temp is removed')
+        host.tap_label('Retry Cover')
+        self.assertIn('Download', host.texts())
+        host.key('back')
+        self.assertIn('Retry Cover', host.texts())
+        self.assertGreaterEqual(len(attempts), 2, 'returning to the feed retries the failed cover')
+        self.assertIn('image', kinds(host))
+
+    def test_a_coverless_book_back_returns_to_the_feed(self):
+        list_feed = b'''<feed><title>Library</title>
+<entry><title>Plain Book</title>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        host, _ = boot(catalog({ROOT_URL: (200, list_feed, {})}))
+        host.tap_label('Plain Book')
+        self.assertIn('Download', host.texts())
+        host.tap(240, 200)
+        self.assertIn('Download', host.texts(), 'tapping the placeholder keeps the book page')
+        host.key('back')
+        self.assertIn('Plain Book', host.texts(), 'one back press returns to the feed')
+
+    def test_search_page_two_loads_covers(self):
+        entries, routes = [], {}
+        for i in range(1, 16):
+            url = f'https://covers.example.com/{i}.jpg'
+            routes[url] = (200, jpeg(), {})
+            entries.append(
+                f'<entry><title>Found {i}</title>'
+                '<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" '
+                f'href="{url}"/>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                f'href="https://books.example.com/{i}.epub"/></entry>')
+        routes[ROOT_URL] = (200, fixture('gutenberg_root.opds'), {})
+        routes[OSD_URL] = (200, OSD, {})
+        routes[SEARCH_URL] = (200, f'<feed><title>Search</title>{"".join(entries)}</feed>'.encode(), {})
+        log = []
+        host, _ = boot(catalog(routes, log))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        self.assertIn('Found 1', host.texts())
+        host.tap_label('Next')
+        self.assertIn('Found 8', host.texts())
+        self.assertTrue(any(u == 'https://covers.example.com/8.jpg' for u, _ in log),
+                        'page two queues its cover thumbnails')
+        self.assertIn('image', kinds(host))
+
+    def test_login_failure_is_retried_for_the_next_cover(self):
+        uuid = '89918438-a875-42e1-bad3-e1e9c56226ad'
+        feed = ('<feed><title>CWA</title>'
+                + ''.join(
+                    f'<entry><title>Session Book {i}</title>'
+                    f'<id>urn:uuid:{uuid[:-1]}{i}</id>'
+                    '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                    f'href="https://books.example.com/{i}.epub"/>'
+                    '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                    f'href="https://calibre.example.com/opds/cover/{i}"/></entry>'
+                    for i in (7, 8))
+                + '</feed>').encode()
+        logins = []
+
+        def cwa(url, headers, method='GET', payload=None):
+            if url == 'https://calibre.example.com/login' and method == 'GET':
+                logins.append(url)
+                if len(logins) == 1:
+                    return 503, b'no', {}
+                return 200, b'<input type="hidden" name="csrf_token" value="tok">', {
+                    'set-cookie': 'session=anon; Path=/'
+                }
+            if url == 'https://calibre.example.com/login' and method == 'POST':
+                return 302, b'', {'set-cookie': 'remember_token=r1; Path=/; HttpOnly'}
+            if url.endswith('/sm'):
+                if 'session=auth' in (headers.get('Cookie') or ''):
+                    return 200, webp(140, 140), {'content-type': 'image/webp'}
+                return 404, b'no', {}
+            return 200, webp(340, 510), {'content-type': 'image/webp'}
+
+        def library(url, headers, method='GET', payload=None):
+            return 200, feed, {'set-cookie': 'session=auth; Path=/; HttpOnly'}
+
+        routes = {
+            'https://calibre.example.com/opds/cover/7': cwa,
+            'https://calibre.example.com/opds/cover/8': cwa,
+            'https://calibre.example.com/cover/7/sm': cwa,
+            'https://calibre.example.com/cover/8/sm': cwa,
+            'https://calibre.example.com/login': cwa,
+            CALIBRE_URL: library,
+        }
+        host, _ = boot(catalog(routes), settings=settings_text(CALIBRE_URL, 'u', 'p'))
+        self.assertIn('Session Book 7', host.texts())
+        self.assertGreaterEqual(len(logins), 2, 'a transient login failure is retried for the next cover')
+        self.assertIn('image', kinds(host))
+
     def test_swiping_the_shelf_pages(self):
         parts = ['<feed><title>Long</title>']
         for i in range(1, 30):

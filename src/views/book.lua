@@ -70,15 +70,17 @@ View.draw = function(g)
     if y + book.height > top then
       local _, rect =
         BOOKCOVER.draw(g, cover, math.floor((S.w - book.width) / 2), y, book, b.title, b.author, S.rtl)
-      if rect then
+      if rect and cover then
         S.hits[#S.hits + 1] = {
           x = rect.x,
           y = rect.y,
           w = rect.w,
           h = rect.h,
           action = function()
-            S.cover_full = true
-            H.invalidate()
+            if cover then
+              S.cover_full = true
+              H.invalidate()
+            end
           end,
         }
       end

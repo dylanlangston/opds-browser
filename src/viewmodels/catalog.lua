@@ -50,6 +50,13 @@ local cancel = function()
   watch('stop')
   S.busy = false
 end
+local requeue = function()
+  if S.screen == 'feed' and S.feed and S.feed.entries then
+    COVERS.queue(S.feed.entries)
+  elseif S.screen == 'search' and S.results and S.results.entries then
+    COVERS.queue(S.results.entries)
+  end
+end
 Catalog.fetch = function(url, on_done, slot_name)
   cancel()
   local gen = S.feed_gen
@@ -208,11 +215,13 @@ Catalog.back = function()
   if from == 'book' then
     S.screen = S.book_from or 'feed'
     S.book_from = nil
+    requeue()
     H.invalidate()
     return true
   end
   if from == 'search' then
     S.screen = 'feed'
+    requeue()
     H.invalidate()
     return true
   end
@@ -223,6 +232,7 @@ Catalog.back = function()
     S.results, S.query = prev.results, prev.query
     S.screen = prev.screen or 'feed'
     S.err = nil
+    requeue()
   else
     drop_feed(1)
     S.feed, S.feed_url, S.feed_title = nil, nil, nil

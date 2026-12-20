@@ -15,6 +15,7 @@ local Covers = {}
 
 local MAX_CACHED = 5
 local MAX_COVER_BYTES = 1048576
+local MAX_NATIVE_BYTES = 65536
 local DECODE = { max_w = 200, max_h = 300 }
 local LUA_PIXELS = 20000
 local temp_counter = 0
@@ -56,7 +57,11 @@ end
 
 local read_file = function(name, size)
   local reader = Stream.reader(S.ctx, name)
-  local parts, at = {}, 0
+  local first = reader:read(size)
+  if not first or #first >= size or #first > Stream.CHUNK then
+    return first or ''
+  end
+  local parts, at = { first }, #first
   while at < size do
     Async.checkpoint()
     local chunk = reader:read(Stream.CHUNK)
@@ -94,9 +99,12 @@ local finish = function(item, img)
     LOG.debug('cover', 'ready ' .. item.url)
     S.covers[item.url] = img
     keep(item.url)
-  elseif item.fallback and not S.covers[item.fallback] and not S.queued[item.fallback] then
-    S.queued[item.fallback] = true
-    table.insert(S.cover_queue, 1, { url = item.fallback })
+  else
+    S.queued[item.url] = nil
+    if item.fallback and not S.covers[item.fallback] and not S.queued[item.fallback] then
+      S.queued[item.fallback] = true
+      table.insert(S.cover_queue, 1, { url = item.fallback })
+    end
   end
   S.cover_loading = false
   H.invalidate()
@@ -130,10 +138,16 @@ next_cover = function()
       keep = true,
     })
     if Async.cancelled() then
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
       return
     end
     if err then
       LOG.debug('cover', 'fetch failed ' .. item.url .. ' ' .. tostring(err))
+      pcall(function()
+        S.ctx.files:remove(tmp)
+      end)
       H.invalidate()
       finish(item, nil)
       return
@@ -142,7 +156,7 @@ next_cover = function()
     local size = src:size()
     local fmt = Image.format(src:sub(1, 512))
     local img
-    if (fmt == 'jpeg' or fmt == 'png' or fmt == 'bmp') and S.ctx.image then
+    if (fmt == 'jpeg' or fmt == 'png' or fmt == 'bmp') and S.ctx.image and size <= MAX_NATIVE_BYTES then
       img = decode(read_file(tmp, size))
       if Async.cancelled() then
         return
@@ -178,12 +192,12 @@ next_cover = function()
     if fmt == 'webp' then
       LOG.debug('cover', 'webp too big or unsupported, asking for the original ' .. item.url)
       local png = Webcover.fetch(item.url)
-      if Async.cancelled() then
-        return
-      end
       pcall(function()
         S.ctx.files:remove(tmp)
       end)
+      if Async.cancelled() then
+        return
+      end
       finish(item, png and decode(png) or nil)
       return
     end
