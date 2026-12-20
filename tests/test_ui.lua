@@ -143,3 +143,18 @@ eq(UI.width(f1, 'x'), 10, 'width cached per font object')
 eq(UI.width(f2, 'x'), 20, 'anonymous fonts do not share a width cache')
 eq(UI.width(f1, 'x'), 10, 'cached width is stable')
 eq(UI.short(f2, 'abcdef', 85), 'a…', 'short cached per font object')
+
+local f3 = {
+  measure = function(_, str)
+    return #str * 10
+  end,
+}
+eq(#UI.wrap(f3, 'aa bb cc', 50), 2, 'wrap before short caches a table')
+eq(type(UI.short(f3, 'aa bb cc', 50)), 'string', 'short after wrap still returns a string')
+local f4 = {
+  measure = function(_, str)
+    return #str * 10
+  end,
+}
+eq(type(UI.short(f4, 'aa bb cc', 50)), 'string', 'short before wrap returns a string')
+eq(#UI.wrap(f4, 'aa bb cc', 50), 2, 'wrap after short still returns lines')
