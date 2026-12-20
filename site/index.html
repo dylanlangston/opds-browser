@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OPDS Browser — Your library, on e-ink</title>
+    <meta
+      name="description"
+      content="OPDS Browser brings Calibre-Web, Project Gutenberg and other OPDS catalogs to the Xteink X4 Pro. Try the real Lua app in the browser before installing."
+    />
+    <meta property="og:title" content="OPDS Browser — Your library, on e-ink" />
+    <meta
+      property="og:description"
+      content="Browse, search and download books from OPDS catalogs on the Xteink X4 Pro. Try the live in-browser emulator."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body class="ink-page site-body">
+    <a class="skip-link" href="#demo">Skip to the live demo</a>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="OPDS Browser home">
+        <img src="./icon.png" width="28" height="28" alt="" />
+        <span>OPDS Browser</span>
+      </a>
+      <nav class="topnav" aria-label="Main">
+        <a href="#demo">Live demo</a>
+        <a href="#features">Features</a>
+        <a href="#gallery">Screens</a>
+        <a href="#install">Install</a>
+        <a
+          class="topnav__github"
+          href="https://github.com/dylanlangston/xteink-opds-browser"
+          target="_blank"
+          rel="noopener noreferrer"
+          >GitHub ↗</a
+        >
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">InkApp · Xteink X4 Pro</p>
+          <h1 id="hero-title">Your whole library,<br /><em>on e-ink.</em></h1>
+          <p class="lede">
+            OPDS Browser brings Calibre-Web, Project Gutenberg and other OPDS catalogs to the
+            Xteink X4 Pro. Browse the shelves, search, preview covers and download books — tuned
+            for a 480×800 e-ink panel and a 1 MB Lua heap.
+          </p>
+          <div class="hero-actions">
+            <a class="ink-btn ink-btn--primary hero-cta" href="#demo">Try the live demo ↓</a>
+            <a
+              class="ink-btn hero-cta"
+              href="https://github.com/dylanlangston/xteink-opds-browser"
+              target="_blank"
+              rel="noopener noreferrer"
+              >View on GitHub ↗</a
+            >
+          </div>
+          <div class="hero-tags" aria-label="Highlights">
+            <e-tag>Open source</e-tag>
+            <e-tag>Basic auth</e-tag>
+            <e-tag>24 languages</e-tag>
+            <e-tag>RTL Arabic</e-tag>
+            <e-tag>Dark mode</e-tag>
+          </div>
+          <div class="stats">
+            <e-statistic label="Languages" value="24"></e-statistic>
+            <e-statistic label="Cover formats" value="5"></e-statistic>
+            <e-statistic label="Heap budget" value="1" suffix=" MB"></e-statistic>
+          </div>
+        </div>
+
+        <div class="hero-demo" id="demo">
+          <opds-emulator></opds-emulator>
+          <p class="demo-note">
+            <strong>Try it:</strong> tap <strong>Project Gutenberg</strong> to load the live
+            OPDS catalog, open <strong>Popular</strong>, then tap a book. Add your own OPDS
+            source in <strong>Settings</strong> — addresses, logins and settings are saved in
+            this browser’s localStorage. Catalogs are fetched directly and must allow
+            cross-origin requests (CORS); Project Gutenberg’s OPDS feeds do. Files the app
+            downloads are handed to your browser’s own download prompt.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="section-head">
+          <span class="section-num">01</span>
+          <div>
+            <h2 id="features-title">Small app, serious reader.</h2>
+            <p>
+              Everything is built around the constraints of a pocket e-reader: limited RAM,
+              slow refreshes and a catalog server on the other end of the network.
+            </p>
+          </div>
+        </div>
+        <div class="feature-grid">
+          <e-card eyebrow="Catalogs" title="Any OPDS catalog">
+            <p>
+              Add as many sources as you need. Basic auth, relative links, server-side paging and
+              OpenSearch descriptions are handled out of the box.
+            </p>
+            <div class="card-tags">
+              <e-tag>Calibre-Web</e-tag>
+              <e-tag>Project Gutenberg</e-tag>
+              <e-tag>Wolne Lektury</e-tag>
+            </div>
+          </e-card>
+
+          <e-card eyebrow="E-ink first" title="Built for the panel">
+            <p>
+              Halftone shading instead of big black areas, calm page transitions, and a dark mode
+              with its own generated 3D book frame.
+            </p>
+            <div class="card-tags">
+              <e-tag>Halftones</e-tag>
+              <e-tag>Dark frame</e-tag>
+              <e-tag>No animations</e-tag>
+            </div>
+          </e-card>
+
+          <e-card eyebrow="Downloads" title="Files you can trust">
+            <p>
+              Range-part downloads are verified before saving. Back cancels a slow download,
+              redownloads stay safe, and names fit the card’s 8.3 FAT layer.
+            </p>
+            <div class="card-tags">
+              <e-tag>Resumable</e-tag>
+              <e-tag>Validated</e-tag>
+              <e-tag>8.3 names</e-tag>
+            </div>
+          </e-card>
+
+          <e-card eyebrow="Memory" title="Streaming by default">
+            <p>
+              Feeds are scanned once and paged from disk. Images decode row by row in Lua — JPEG,
+              GIF, BMP and WebP — and covers live in a packed lossless LRU cache.
+            </p>
+            <div class="card-tags">
+              <e-tag>1 MB heap</e-tag>
+              <e-tag>Packed cache</e-tag>
+              <e-tag>Lossless</e-tag>
+            </div>
+          </e-card>
+
+          <e-card eyebrow="Covers" title="Every cover, or a nice placeholder">
+            <p>
+              Native JPEG, PNG and BMP plus Lua codecs for WebP and GIF. If a book has no cover,
+              the app draws a deterministic halftone placeholder with its initials.
+            </p>
+            <div class="card-tags">
+              <e-tag>JPEG</e-tag>
+              <e-tag>PNG</e-tag>
+              <e-tag>GIF</e-tag>
+              <e-tag>BMP</e-tag>
+              <e-tag>WebP</e-tag>
+            </div>
+          </e-card>
+
+          <e-card eyebrow="Open source" title="Built in the open">
+            <p>
+              MIT licensed, with a Lua unit suite, an emulator UI suite, an ESP32-friendly
+              number-model test and a real-firmware workflow.
+            </p>
+            <div class="card-tags">
+              <e-tag>MIT</e-tag>
+              <e-tag>Lua 5.5</e-tag>
+              <e-tag>InkApp</e-tag>
+            </div>
+          </e-card>
+        </div>
+      </section>
+
+      <section class="section" id="gallery" aria-labelledby="gallery-title">
+        <div class="section-head">
+          <span class="section-num">02</span>
+          <div>
+            <h2 id="gallery-title">A reader you can live in.</h2>
+            <p>The same app you just tried, captured on the real 480×800 e-ink screen.</p>
+          </div>
+        </div>
+        <div class="gallery">
+          <figure>
+            <img src="./screenshots/03-shelf.png" width="480" height="800" loading="lazy" alt="Library shelf with a list of books and cover placeholders" />
+            <figcaption>Library shelf</figcaption>
+          </figure>
+          <figure>
+            <img src="./screenshots/05-book-detail.png" width="480" height="800" loading="lazy" alt="Book detail page with a 3D frame, cover, title, summary and download button" />
+            <figcaption>Book page &amp; 3D frame</figcaption>
+          </figure>
+          <figure>
+            <img src="./screenshots/16-cover-formats.png" width="480" height="800" loading="lazy" alt="Book list with JPEG, PNG, GIF, BMP and WebP covers" />
+            <figcaption>Five cover formats</figcaption>
+          </figure>
+          <figure>
+            <img src="./screenshots/11-dark-mode.png" width="480" height="800" loading="lazy" alt="OPDS Browser in dark mode with inverted e-ink screen" />
+            <figcaption>Dark mode</figcaption>
+          </figure>
+          <figure>
+            <img src="./screenshots/12-turkish.png" width="480" height="800" loading="lazy" alt="OPDS Browser interface in Turkish" />
+            <figcaption>24 languages</figcaption>
+          </figure>
+          <figure>
+            <img src="./screenshots/15-arabic.png" width="480" height="800" loading="lazy" alt="OPDS Browser in Arabic with a right-to-left layout" />
+            <figcaption>RTL Arabic</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="install" aria-labelledby="install-title">
+        <div class="section-head">
+          <span class="section-num">03</span>
+          <div>
+            <h2 id="install-title">Install it on your reader.</h2>
+            <p>Grab the latest InkApp package or build it from source.</p>
+          </div>
+        </div>
+        <div class="install-grid">
+          <ol class="install-steps">
+            <li>
+              <span class="step-num">1</span>
+              <div>
+                <h3>Download the package</h3>
+                <p>Get <code>opdsbrowser.xtapp</code> from GitHub Releases.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div>
+                <h3>Copy it to the card</h3>
+                <p>Put the package in the root of your Xteink X4 Pro’s SD card.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div>
+                <h3>Install from All Files</h3>
+                <p>Open <strong>All Files</strong> with the <strong>All</strong> filter, tap the package and choose <strong>Install</strong>.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">4</span>
+              <div>
+                <h3>Open from the drawer</h3>
+                <p>Launch <strong>Ink App</strong> from the side drawer and add your first OPDS catalog.</p>
+              </div>
+            </li>
+          </ol>
+
+          <e-card eyebrow="More on GitHub" title="Source, releases and docs">
+            <p>
+              The repository has the full README, build instructions, emulator notes, the host API
+              limits and the live-device test workflow. Issues and pull requests are welcome.
+            </p>
+            <pre class="code-block"><code>make setup
+make check
+make package   # dist/opdsbrowser.xtapp</code></pre>
+            <div class="install-actions">
+              <a
+                class="ink-btn ink-btn--primary"
+                href="https://github.com/dylanlangston/xteink-opds-browser/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Download .xtapp ↗</a
+              >
+              <a
+                class="ink-btn"
+                href="https://github.com/dylanlangston/xteink-opds-browser"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Browse the source ↗</a
+              >
+            </div>
+          </e-card>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <span>OPDS Browser · MIT License · <span data-year></span></span>
+        <span class="footer-links">
+          <a href="https://github.com/dylanlangston/xteink-opds-browser" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://epaper-components.dev/" target="_blank" rel="noopener noreferrer">EPaper Components</a>
+          <a href="https://github.com/kycube/x4pro-emu" target="_blank" rel="noopener noreferrer">x4pro-emu</a>
+        </span>
+      </div>
+    </footer>
+  </body>
+</html>

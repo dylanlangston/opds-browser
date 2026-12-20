@@ -6,3 +6,10 @@ dist/
 __pycache__/
 *.pyc
 .scratch*/
+
+# Landing page build artifacts and generated copies
+site/node_modules/
+site/dist/
+site/public/opdsbrowser.lua
+site/public/icon.png
+site/public/screenshots/

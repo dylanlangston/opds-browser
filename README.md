@@ -57,7 +57,8 @@ make check     # format, lint, tests
 make package   # dist/opdsbrowser.xtapp
 ```
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow and
+Try the app in your browser on the [live demo](https://dylanlangston.github.io/xteink-opds-browser/)
+or read [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow and
 [docs/](docs/) for the code style, settings format and localization guide.
 `make shots` and `make flows` refresh the screenshots and GIFs.
 

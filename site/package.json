@@ -1,0 +1,20 @@
+{
+  "name": "opds-browser-site",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "prepare-app": "node scripts/prepare-app.mjs",
+    "dev": "npm run prepare-app && vite",
+    "build": "npm run prepare-app && tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@marcomattes/epaper-components": "2.0.0",
+    "fengari": "0.1.4"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.1.1"
+  }
+}

@@ -57,6 +57,31 @@ The streaming/async toolkit (`src/async.lua`, `src/stream.lua`,
 `src/async_seq.lua`, `src/image/codec.lua`) is described in
 [docs/TOOLKIT.md](docs/TOOLKIT.md).
 
+## Landing page and browser demo
+
+The GitHub Pages site lives in `site/` and is built with Vite, TypeScript,
+Web Components and [EPaper Components](https://epaper-components.dev/). It
+includes a live `<opds-emulator>` Web Component that runs the real bundled
+InkApp Lua code in the browser using Fengari (Lua 5.3 in JS) against a virtual
+filesystem. Sources are real OPDS catalogs fetched directly from the browser
+(servers must allow CORS; Project Gutenberg's OPDS feeds do), settings and
+credentials are saved in `localStorage`, and completed app downloads trigger a
+real browser download.
+
+```sh
+cd site
+npm ci
+npm run dev      # local development server
+npm run build    # static site in site/dist
+npm run preview  # preview the production build
+```
+
+`npm run prepare-app` (run automatically by `dev` and `build`) bundles the app
+with `bundle.py`, minifies it with `tools/minify.js`, and copies demo fixtures,
+screenshots and generated covers into `site/public/`. The
+`.github/workflows/pages.yml` workflow builds and deploys `site/dist` to GitHub
+Pages on pushes to `main` or manually from the Actions tab.
+
 ## Commit messages
 
 Use [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):

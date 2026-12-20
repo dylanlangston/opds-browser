@@ -1,0 +1,50 @@
+# Landing page
+
+The GitHub Pages landing page and browser emulator live in this directory.
+
+```sh
+npm ci
+npm run dev      # local dev server
+npm run build    # static output in dist/
+npm run preview  # preview the production build
+```
+
+## Stack
+
+- Vite + TypeScript
+- [EPaper Components](https://epaper-components.dev/) for the page chrome and
+  emulator controls (`e-button`, `e-card`, `e-tag`, `e-input`, `e-statistic`).
+- A light-DOM `<opds-emulator>` Web Component (`src/components/opds-emulator.ts`)
+  that renders a 480×800 canvas and drives the bundle.
+- [Fengari](https://fengari.io/) (Lua 5.3 in JavaScript) to run the actual
+  minified InkApp bundle (`build/index.min.lua`).
+- `src/emulator/` implements the host API: virtual `ctx.files`/`ctx.storage`
+  with `localStorage` persistence for settings and credentials, live
+  `fetch()` networking, an image header parser + HTMLImageElement renderer
+  (with a cross-origin `<img>` fallback for cover hosts without CORS headers),
+  Canvas 2D drawing, timers, input and the app download hooks.
+- `scripts/prepare-app.mjs` runs `bundle.py`, minifies the bundle with
+  `tools/minify.js`, and copies `opdsbrowser.lua`, screenshots and the icon into
+  `public/` before dev/build.
+
+## Behaviour notes
+
+- **Real sources:** added catalogs are fetched directly from the browser. The
+  remote server must allow CORS (`Access-Control-Allow-Origin`) for OPDS feeds;
+  Project Gutenberg's OPDS endpoints do. Servers that block cross-origin reads
+  show the app's normal "Could not reach the server" error. Cover images on
+  servers without CORS are loaded as cross-origin `<img>` elements for display.
+- **Persistence:** the app's `ctx.storage` (`settings.txt`, including source
+  addresses and XOR-obfuscated credentials) is mirrored to
+  `localStorage['xteink-opds-browser-storage-v1']`. `Reset app` keeps saved
+  sources; `Clear data` removes them.
+- **Downloads:** when the app finishes writing a downloaded book into its
+  folder, the host creates a Blob and triggers a real browser download
+  (`<a download>`), and keeps a visible "save again" link in the emulator.
+  Cross-origin downloads still require the source to allow CORS.
+- **Build:** the production bundle is not committed; `npm run build` regenerates
+  `public/opdsbrowser.lua`. `site/dist` is deployed by
+  `.github/workflows/pages.yml` to GitHub Pages.
+
+Enable **Settings → Pages → Build and deployment → GitHub Actions** in the
+repository settings once before the workflow can deploy.
