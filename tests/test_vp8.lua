@@ -38,3 +38,22 @@ local riff = 'RIFF' .. string.char(12, 0, 0, 0) .. 'WEBP' .. 'VP8L' .. string.ch
 local lossless, kind = VP8.decode(riff)
 eq(lossless, nil, 'vp8l is not decoded')
 eq(kind, 'vp8l', 'vp8l reported')
+
+local Padded = dofile('src/image/vp8/decoder.lua')
+eq(Padded.MAX_PIXELS, 262144, 'VP8 default pixel cap matches the docs')
+local webp_raw = read('vp8_64.webp')
+local at = assert(webp_raw:find('VP8 ', 1, true))
+local tall = webp_raw:sub(1, at + 13) .. string.char(1, 0, 255, 63) .. webp_raw:sub(at + 18)
+local tall_job, tall_err = Padded.open(tall, { max_pixels = 20000 })
+eq(tall_job, nil, 'extreme aspect ratio is rejected on padded macroblock pixels')
+eq(tall_err, 'too_large', 'padded cap reports too_large')
+local WebP = dofile('src/image/webp.lua')
+local vp8x = 'RIFF'
+  .. string.char(22, 0, 0, 0)
+  .. 'WEBP'
+  .. 'VP8X'
+  .. string.char(10, 0, 0, 0)
+  .. string.char(2, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+local parsed, perr2 = WebP.parse(vp8x)
+check(parsed and parsed.variant == 'vp8x', 'VP8X container parses')
+eq(parsed.animated, true, 'VP8X animation flag is bit 1')

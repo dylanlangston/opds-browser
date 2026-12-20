@@ -10,6 +10,8 @@ local Plane = dofile('src/image/vp8/plane.lua')
 
 local VP8 = {}
 
+VP8.MAX_PIXELS = 262144
+
 local get = Bool.get
 local char, concat = string.char, table.concat
 local unpack = rawget(table, 'unpack')
@@ -36,7 +38,9 @@ VP8.open = function(value, opts)
   if not h then
     return nil, err
   end
-  if h.width * h.height > (opts.max_pixels or 786432) then
+  local max_pixels = opts.max_pixels or VP8.MAX_PIXELS
+  local padded = h.mb_cols * 16 * h.mb_rows * 16
+  if h.width * h.height > max_pixels or padded > max_pixels then
     return nil, 'too_large'
   end
   local job = { width = h.width, height = h.height, format = 'webp' }

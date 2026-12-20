@@ -49,7 +49,7 @@ WebP.parse = function(data)
         variant = 'vp8x',
         width = src:byte(body + 4) + src:byte(body + 5) * 256 + src:byte(body + 6) * 65536 + 1,
         height = src:byte(body + 7) + src:byte(body + 8) * 256 + src:byte(body + 9) * 65536 + 1,
-        animated = src:byte(body) % 2 == 1,
+        animated = src:byte(body) % 4 >= 2,
       }
     end
     at = body + size + (size % 2)
