@@ -11,28 +11,84 @@ local MAX_PARTS = 400
 
 local Download = {}
 
-local EXT3 = {
-  djvu = 'dju',
-  epub = 'epu',
-  html = 'htm',
-  jpeg = 'jpg',
-  mobi = 'mob',
-  xhtml = 'xht',
-}
-local short_hash = function(text)
-  local h = 0
-  for i = 1, #text do
-    h = (h * 131 + text:byte(i)) % 65536
-  end
-  return string.format('%04x', h)
+local MAX_NAME = 128
+local RESERVED = {}
+for _, name in ipairs({
+  'CON',
+  'PRN',
+  'AUX',
+  'NUL',
+  'COM1',
+  'COM2',
+  'COM3',
+  'COM4',
+  'COM5',
+  'COM6',
+  'COM7',
+  'COM8',
+  'COM9',
+  'LPT1',
+  'LPT2',
+  'LPT3',
+  'LPT4',
+  'LPT5',
+  'LPT6',
+  'LPT7',
+  'LPT8',
+  'LPT9',
+}) do
+  RESERVED[name] = true
 end
-local file_stem = function(title, href)
-  local s = tostring(title or ''):lower()
-  s = s:gsub('[^a-z0-9]+', ''):gsub('^0+', '')
+
+local truncate = function(s, limit)
+  if #s <= limit then
+    return s
+  end
+  local cut = limit
+  while cut > 0 do
+    local b = s:byte(cut + 1)
+    if not b or b < 128 or b >= 192 then
+      break
+    end
+    cut = cut - 1
+  end
+  return s:sub(1, cut)
+end
+
+local trim_edges = function(s)
+  return (s:gsub('^[%s%.]+', ''):gsub('[%s%.]+$', ''))
+end
+
+local avoid_reserved = function(s)
+  local dot = s:find('.', 1, true)
+  local head = dot and s:sub(1, dot - 1) or s
+  if RESERVED[head:upper()] then
+    return head .. '_' .. s:sub(#head + 1)
+  end
+  return s
+end
+
+local file_stem = function(title, limit)
+  local s = tostring(title or '')
+  s = s:gsub('%c', ' '):gsub('[\\/:*?"<>|~]', ' '):gsub('%s+', ' ')
+  s = trim_edges(s)
   if s == '' then
     s = 'book'
   end
-  return s:sub(1, 4) .. short_hash(tostring(title or '') .. '|' .. tostring(href or ''))
+  if #s > limit then
+    s = trim_edges(truncate(s, limit))
+    if s == '' then
+      s = 'book'
+    end
+  end
+  s = avoid_reserved(s)
+  if #s > limit then
+    s = trim_edges(truncate(s, limit))
+    if s == '' then
+      s = 'book'
+    end
+  end
+  return s
 end
 
 local file_extension = function(acq)
@@ -41,7 +97,7 @@ local file_extension = function(acq)
   if ext == '' then
     return '.bin'
   end
-  return '.' .. (EXT3[ext] or ext:sub(1, 3))
+  return '.' .. ext:sub(1, 16)
 end
 local looks_html = function(body, headers)
   local ct = tostring(NET.header(headers, 'content-type') or ''):lower()
@@ -61,7 +117,8 @@ local bad_ebook = function(body, headers, ext)
 end
 
 local target_name = function(book)
-  return file_stem(book.title, book.href) .. file_extension(book)
+  local ext = file_extension(book)
+  return file_stem(book.title, MAX_NAME - #ext) .. ext
 end
 local active_cancel = nil
 

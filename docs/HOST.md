@@ -26,12 +26,15 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   `/XTApps/<app_id>/files` - `settings.txt` written there is the one the app
   reads. Keep the two apart: `ctx.files:read(name)` never sees a file put in
   the package directory.
-- **The card's FAT layer is 8.3 only.** `calibre.opds` becomes
-  `CALIBR~2.OPD`, so the app cannot open it by its long name. Fixtures and
-  files the app reads by name must use short names (`c1.xml`); the app's own
-  files follow 8.3 too (`opds.log`, cover packs `pack1.bin`/`pack2.bin`,
-  `cpack.idx` and downloads named as an 8-character stem plus 3-character
-  extension).
+- **Public-folder names can be full UTF-8 titles.** The host contract allows
+  1-128 byte UTF-8 names in `Downloads` and the other public folders, with no
+  control characters or `/ \ : * ? " < > | ~`, no leading dot, no trailing dot
+  or space, and no Windows reserved stem. Verified in emulated Licorice
+  26121904: `/Downloads/Alice's Adventures in Wonderland.epub` round-trips
+  through `write`, `exists`, `size`, `list` and `read` under its full name.
+  Downloads use the full sanitized book title and full extension. Fixture
+  feeds and app-private files keep short names (`c1.xml`, `opds.log`,
+  `pack1.bin`/`pack2.bin`, `cpack.idx`).
 - **The sandbox has no `collectgarbage`, `load`, `loadstring`, `os` or `io`.**
   Calling `collectgarbage` aborts the app; the host offers `ctx.gc:collect()`
   and `ctx.gc:count()` instead. `coroutine` (create/yield/resume/wrap/status),

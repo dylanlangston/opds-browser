@@ -813,9 +813,7 @@ class Browse(unittest.TestCase):
         self.assertEqual(len(saved), 1, (saved, host.texts()))
         self.assertEqual(saved[0].read_bytes(), payload)
         self.assertTrue(any('Saved' in t for t in host.texts()))
-        stem, ext = saved[0].name.rsplit('.', 1)
-        self.assertLessEqual(len(stem), 8, saved[0].name)
-        self.assertLessEqual(len(ext), 3, saved[0].name)
+        self.assertEqual(saved[0].name, "Alice's Adventures in Wonderland.epub")
         panel = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']
                  and c[5][b'color'] == 0]
         self.assertTrue(panel, 'the notification has a paper background')
@@ -824,7 +822,7 @@ class Browse(unittest.TestCase):
         self.assertTrue(border, 'the notification has a border')
         host.advance(3000)
         self.assertFalse(any('Saved' in t for t in host.texts()))
-        self.assertTrue(saved[0].name.endswith('.epu'))
+        self.assertTrue(saved[0].name.endswith('.epub'))
 
 
     def test_leaving_cancels_work_and_flushes_logs(self):
@@ -1025,15 +1023,15 @@ class Browse(unittest.TestCase):
 
     def test_downloads_every_supported_file_type(self):
         cases = [
-            ('application/epub+zip', '.epu', b'PK\x03\x04' + b'epub data'),
+            ('application/epub+zip', '.epub', b'PK\x03\x04' + b'epub data'),
             ('application/pdf', '.pdf', b'%PDF-1.4\n1 0 obj\n'),
             ('text/plain', '.txt', b'plain text\n'),
-            ('text/html', '.htm', b'<html><body>hi</body></html>'),
-            ('application/x-mobipocket-ebook', '.mob', b'BOOKMOBI' + b'\0' * 20),
+            ('text/html', '.html', b'<html><body>hi</body></html>'),
+            ('application/x-mobipocket-ebook', '.mobi', b'BOOKMOBI' + b'\0' * 20),
             ('application/vnd.amazon.ebook', '.azw', b'BOOKMOBI' + b'\1' * 20),
             ('application/x-fictionbook+xml', '.fb2', b'<FictionBook/>'),
             ('application/vnd.comicbook+zip', '.cbz', b'PK\x03\x04' + b'comic'),
-            ('application/x-djvu', '.dju', b'AT&TFORM' + b'\0' * 20),
+            ('application/x-djvu', '.djvu', b'AT&TFORM' + b'\0' * 20),
             ('application/rtf', '.rtf', b'{\\rtf1 hello}'),
         ]
         for i, (mime, ext, payload) in enumerate(cases):
@@ -1048,8 +1046,42 @@ class Browse(unittest.TestCase):
             host.tap_label('Download')
             saved = list((work / 'user' / 'Downloads').iterdir())
             self.assertEqual(len(saved), 1, (mime, saved, host.texts()))
-            self.assertEqual(saved[0].suffix, ext, mime)
+            self.assertEqual(saved[0].name, title + ext, mime)
             self.assertEqual(saved[0].read_bytes(), payload, mime)
+
+    def test_download_names_sanitize_the_full_title(self):
+        cases = [
+            ('A: B/C*D?"E<F>G|H~I.  ', 'A B C D E F G H I.epub'),
+            ('.Hidden Book. ', 'Hidden Book.epub'),
+            ('CON', 'CON_.epub'),
+            ('COM1.foo', 'COM1_.foo.epub'),
+            ('Café 😀', 'Café 😀.epub'),
+            ('é' * 100, 'é' * 61 + '.epub'),
+            ('😀' * 40, '😀' * 30 + '.epub'),
+        ]
+        reserved = {'CON', 'PRN', 'AUX', 'NUL',
+                    *[f'COM{i}' for i in range(1, 10)], *[f'LPT{i}' for i in range(1, 10)]}
+        payload = b'PK\x03\x04' + b'epub data'
+        for i, (title, expected) in enumerate(cases):
+            escaped = title.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+            url = f'https://books.example.com/file{i}.epub'
+            feed = ('<feed><title>Names</title><entry>'
+                    f'<title>{escaped}</title>'
+                    f'<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="{url}"/>'
+                    '</entry></feed>').encode()
+            host, work = boot(catalog({ROOT_URL: (200, feed, {}), url: (200, payload, {})}))
+            host.tap(200, 140)
+            self.assertIn('Download', host.texts())
+            host.tap_label('Download')
+            saved = list((work / 'user' / 'Downloads').iterdir())
+            self.assertEqual(len(saved), 1, (title, saved, host.texts()))
+            name = saved[0].name
+            self.assertEqual(name, expected, title)
+            self.assertLessEqual(len(name.encode('utf-8')), 128)
+            self.assertFalse(name.startswith('.'))
+            self.assertFalse(name.endswith(('.', ' ')))
+            self.assertFalse(any(c in name for c in '/\\:*?"<>|~'))
+            self.assertNotIn(name.split('.', 1)[0].upper(), reserved)
 
     def test_octet_stream_falls_back_to_the_url_extension(self):
         url = 'https://books.example.com/book.fb2'
@@ -1061,7 +1093,7 @@ class Browse(unittest.TestCase):
         host.tap_label('Fallback Book')
         host.tap_label('Download')
         saved = list((work / 'user' / 'Downloads').iterdir())
-        self.assertEqual(saved[0].suffix, '.fb2')
+        self.assertEqual(saved[0].name, 'Fallback Book.fb2')
         self.assertEqual(saved[0].read_bytes(), payload)
 
     def test_a_redirected_download_saves_the_real_file(self):

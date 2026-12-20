@@ -44,7 +44,7 @@ To run a feed from the card inside the real firmware:
 
 ```sh
 .venv/bin/python tools/emu_bundle.py  # dist/opdsbrowser-emu.xtapp: the hook is test-only
-# card layout (FAT is 8.3-only, so short names): feeds and drive.txt in
+# card layout (app-private files use short names; see docs/HOST.md): feeds and drive.txt in
 # /AppFiles/opdsbrowser/, the package in /XTApps/opdsbrowser/app.xtapp
 # drive.txt: url=file://r1.xml + pages=N -> the hook opens the feed, pages it
 # N times and appends progress and Lua heap to /AppFiles/opdsbrowser/auto.log

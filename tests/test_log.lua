@@ -54,7 +54,7 @@ check(files_store[Log.FILE] ~= nil, 'a batch reaches the file')
 check(files_store[Log.FILE]:find('hello', 1, true) ~= nil, 'the batch starts with the oldest line')
 check(files_store[Log.FILE]:find('detail', 1, true) ~= nil, 'debug line is in the batch')
 
-eq(Log.FILE, 'opds.log', 'log file name fits 8.3 FAT')
+eq(Log.FILE, 'opds.log', 'log file name stays short')
 eq(Log.export(), Log.FILE, 'export returns the file name')
 check(files_store[Log.FILE]:find('hello', 1, true) ~= nil, 'export contains the lines')
 Log.info('pend', 'one')
