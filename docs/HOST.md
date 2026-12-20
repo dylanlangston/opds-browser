@@ -11,7 +11,7 @@ documentation published by other InkApp developers, with its source.
   "Articles of 20 000 characters lay out fine within the 1 MB heap."
 - **Storage** (`ctx.storage` / `ctx.files`, the SD sandbox) has a quota of
   `{max_bytes = 134217728, max_files = 512}` (same source).
-- **Package sections** ([x4pro-emu](https://github.com/kycube/x4pro-emu/blob/main/docs/licorice-apps.md)):
+- **Package sections** ([x4pro-emu](https://github.com/dylanlangston/x4pro-em/blob/x4pro-net/docs/licorice-apps.md)):
   code up to 512 KB, assets up to 1 MB, data at most 128 files, assets at most
   2048 files; a single streamed file read is capped at 1 MB.
 
@@ -123,11 +123,12 @@ key; on-device behavior for that build is unverified.
 
 ## Running the real firmware (optional)
 
-[x4pro-emu](https://github.com/kycube/x4pro-emu) boots an unmodified X4 Pro
-firmware under QEMU, including XTOS Licorice and its Lua host; it is vendored
-as the `x4pro-emu/` submodule. It needs a flash dump of your own reader (it
-holds your Wi-Fi credentials, so keep it local) and a QEMU build; the
-devcontainer installs the build dependencies.
+[x4pro-emu](https://github.com/dylanlangston/x4pro-em) (a fork of
+[kycube/x4pro-emu](https://github.com/kycube/x4pro-emu)) boots an unmodified
+X4 Pro firmware under QEMU, including XTOS Licorice and its Lua host; it is
+vendored as the `x4pro-emu/` submodule on its `x4pro-net` branch. It needs a
+flash dump of your own reader (it holds your Wi-Fi credentials, so keep it
+local) and a QEMU build; the devcontainer installs the build dependencies.
 
 - Wi-Fi and Bluetooth radios are **not** emulated. The submodule's `x4pro-net`
   branch adds an opt-in wired path for XTOS Licorice 26121904: `tools/netpatch.py`

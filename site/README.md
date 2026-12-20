@@ -36,7 +36,7 @@ npm run preview  # preview the production build
   servers without CORS are loaded as cross-origin `<img>` elements for display.
 - **Persistence:** the app's `ctx.storage` (`settings.txt`, including source
   addresses and XOR-obfuscated credentials) is mirrored to
-  `localStorage['xteink-opds-browser-storage-v1']`. `Reset app` keeps saved
+  `localStorage['opds-browser-storage-v1']`. `Reset app` keeps saved
   sources; `Clear data` removes them.
 - **Downloads:** when the app finishes writing a downloaded book into its
   folder, the host creates a Blob and triggers a real browser download

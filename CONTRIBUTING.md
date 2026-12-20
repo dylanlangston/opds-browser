@@ -32,8 +32,10 @@ OPDS_LIVE_URL=https://books.example.com/opds OPDS_LIVE_USER=... \
 OPDS_LIVE_PASS=... .venv/bin/python tests/test_live.py
 ```
 
-The emulator lives in the `x4pro-emu/` git submodule (see its `docs/x4emu.md`).
-Its `x4pro-net` branch adds opt-in wired networking for XTOS Licorice 26121904:
+The emulator lives in the `x4pro-emu/` git submodule
+([dylanlangston/x4pro-em](https://github.com/dylanlangston/x4pro-em); see its
+`docs/x4emu.md`). Its `x4pro-net` branch adds opt-in wired networking for XTOS
+Licorice 26121904:
 patch a scratch flash copy with `x4pro-emu/tools/netpatch.py` and run
 `x4pro-emu/.venv/bin/python x4pro-emu/tools/x4emu --name net run --flash
 SCRATCH/flash-net.bin --sd SCRATCH/sd.img --net ...` to reach live HTTP/HTTPS

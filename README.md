@@ -2,6 +2,8 @@
 
 An OPDS catalog reader for the Xteink X4 Pro e-reader. Bring your libraries
 with you: browse, search, preview a book and download it straight to the reader.
+Source, releases and issues live on
+[GitHub](https://github.com/dylanlangston/opds-browser).
 
 | Sources | Catalog | Book |
 |---|---|---|
@@ -33,7 +35,8 @@ with you: browse, search, preview a book and download it straight to the reader.
 
 ## Install
 
-1. Build or download `opdsbrowser.xtapp`.
+1. Build or download
+   [`opdsbrowser.xtapp`](https://github.com/dylanlangston/opds-browser/releases).
 2. Copy it to the root of the SD card.
 3. On the reader open **All Files** (with the **All** filter), tap the package
    and choose **Install**.

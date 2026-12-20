@@ -101,7 +101,7 @@ function headerValue(headers: Record<string, string>, name: string): string | un
 export class OpdsLuaEmulator {
   private L: any = null;
   private readonly renderer: EinkRenderer;
-  private readonly fs = new VirtualFs('xteink-opds-browser-storage-v1');
+  private readonly fs = new VirtualFs('opds-browser-storage-v1');
   private readonly images: ImageStore;
   private readonly network = new BrowserNetwork();
   private readonly timers = new Set<number>();
