@@ -3,6 +3,7 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local OPDS = dofile('src/opds.lua')
 local PAGES = dofile('src/opds/pages.lua')
+local DOWNLOAD = dofile('src/viewmodels/download.lua')
 local ANIM = dofile('src/viewmodels/anim.lua')
 local MODELS = dofile('src/models.lua')
 local STORE = dofile('src/store.lua')
@@ -182,8 +183,7 @@ Catalog.back = function()
     return true
   end
   if S.download and S.download.status == 'running' then
-    H.toast(H.T('book.downloading'))
-    return true
+    DOWNLOAD.cancel()
   end
   S.ticker = nil
   S.toast = nil

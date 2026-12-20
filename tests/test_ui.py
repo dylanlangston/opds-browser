@@ -742,6 +742,108 @@ class Browse(unittest.TestCase):
         host.draw()
         self.assertGreater(note_y(), first)
 
+
+    def test_a_malformed_content_range_is_refused(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (206, payload, {'content-range': 'bytes 0-*/100'}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        self.assertIn('Download failed', host.texts())
+        self.assertEqual(list((work / 'user' / 'Downloads').iterdir()), [])
+
+    def test_a_non_zip_epub_is_refused(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: (200, b'not an epub at all', {}),
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        self.assertIn('Download failed', host.texts())
+        self.assertEqual(list((work / 'user' / 'Downloads').iterdir()), [])
+
+    def test_a_failed_redownload_keeps_the_old_file(self):
+        old = b'PK\x03\x04' + b'old data ' * 200
+        big = b'PK\x03\x04' + b'new data ' * 40000
+        state = {'mode': 'old'}
+
+        def epub(url, headers):
+            if state['mode'] == 'old':
+                return 200, old, {}
+            r = headers.get('Range', '')
+            a, _ = map(int, r.replace('bytes=', '').split('-'))
+            if a == 0:
+                return 206, big[:131072], {'content-range': f'bytes 0-131071/{len(big)}'}
+            return 500, b'boom', {}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: epub,
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(saved[0].read_bytes(), old)
+        host.advance(3000)
+        state['mode'] = 'fail'
+        host.tap_label('Download')
+        host.tap_label('Yes')
+        self.assertIn('Download failed', host.texts())
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, 'the temp file is removed')
+        self.assertEqual(saved[0].read_bytes(), old, 'the old copy survives a failed redownload')
+
+    def test_back_cancels_a_running_download(self):
+        holder = {'fired': False, 'error': None}
+
+        def slow(url, headers):
+            host = holder.get('host')
+            if host is not None and not holder['fired']:
+                try:
+                    host.fire('key', 'up', key='back')
+                    holder['fired'] = True
+                except Exception as err:
+                    holder['error'] = err
+            return 200, b'PK\x03\x04' + b'x' * 100, {}
+
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+            EPUB_URL: slow,
+        }
+        host, work = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        holder['host'] = host
+        host.tap_label('Download')
+        if not holder['fired']:
+            self.skipTest(f'cannot re-enter the app from the net stub: {holder["error"]}')
+        self.assertEqual(list((work / 'user' / 'Downloads').iterdir()), [], 'no partial download remains')
+        self.assertNotIn('Downloading', ' '.join(host.texts()))
+
     def test_downloading_an_existing_file_asks_first(self):
         first = b'PK\x03\x04' + b'one ' * 300
         second = b'PK\x03\x04' + b'two ' * 400

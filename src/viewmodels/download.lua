@@ -53,7 +53,7 @@ local looks_html = function(body, headers)
 end
 
 local bad_ebook = function(body, headers, ext)
-  if ext ~= '.epub' or body:sub(1, 2) == 'PK' then
+  if (ext ~= '.epub' and ext ~= '.epu') or body:sub(1, 2) == 'PK' then
     return false
   end
   local encoding = tostring(NET.header(headers, 'content-encoding') or ''):lower()
@@ -63,6 +63,14 @@ end
 local target_name = function(book)
   return file_stem(book.title, book.href) .. file_extension(book)
 end
+local active_cancel = nil
+
+Download.cancel = function()
+  if active_cancel then
+    active_cancel()
+  end
+end
+
 Download.start = function()
   local book = S.book
   if not book or book.href == '' then
@@ -82,28 +90,92 @@ Download.start = function()
     return
   end
   local name = target_name(book)
+  local has_old = false
+  local exists_ok, exists = pcall(function()
+    return folder:exists(name)
+  end)
+  if not exists_ok then
+    H.toast(H.T('book.failed'))
+    H.invalidate()
+    return
+  end
+  has_old = exists and true or false
   local begin
   begin = function()
     LOG.info('download', 'start ' .. name .. ' <- ' .. book.href)
     S.download = MODELS.Download:new({ name = name, status = 'running' })
     local offset, parts = 0, 0
+    local job_cancel, cancelled = nil, false
+    local use_temp = has_old and type(folder.read) == 'function' and type(folder.write) == 'function'
+    local target = name
+    if use_temp then
+      target = name:gsub('%.[^.]*$', '.tmp')
+      if target == name then
+        target = name .. '.tmp'
+      end
+    end
     local finish
     finish = function(err)
-      if not err and S.download.total then
+      if cancelled then
+        return
+      end
+      active_cancel = nil
+      if not err and (S.download.total or 0) > 0 then
         local sized, size = pcall(function()
-          return tonumber(folder:size(name) or 0)
+          return tonumber(folder:size(target) or 0)
         end)
         if not sized or size < S.download.total then
           err = true
         end
       end
+      if not err and use_temp then
+        local copied = pcall(function()
+          local sized, size = pcall(function()
+            return tonumber(folder:size(target) or 0)
+          end)
+          if not sized or not size or size <= 0 then
+            error('empty')
+          end
+          local at, first = 0, true
+          while at < size do
+            local chunk = folder:read(target, at, math.min(32768, size - at))
+            if type(chunk) ~= 'string' or chunk == '' then
+              error('read')
+            end
+            local wrote
+            if first then
+              first = false
+              wrote = folder:write(name, chunk)
+            else
+              wrote = folder:append(name, chunk)
+            end
+            if not wrote then
+              error('write')
+            end
+            at = at + #chunk
+          end
+          if at < size then
+            error('short')
+          end
+        end)
+        if not copied then
+          err = true
+        end
+      end
+      if target ~= name then
+        pcall(function()
+          folder:remove(target)
+        end)
+      end
       if err then
         LOG.error('download', 'failed ' .. name)
         S.download.status = 'error'
         H.toast(H.T('book.failed'))
-        pcall(function()
-          folder:remove(name)
-        end)
+        if target == name then
+          pcall(function()
+            folder:remove(name)
+          end)
+        end
       else
         LOG.info('download', 'done ' .. name .. ' ' .. tostring(S.download.bytes) .. ' bytes')
         S.download.status = 'done'
@@ -111,14 +183,38 @@ Download.start = function()
       end
       H.invalidate()
     end
+    local stop = function()
+      if cancelled then
+        return
+      end
+      cancelled = true
+      active_cancel = nil
+      if job_cancel then
+        pcall(job_cancel)
+        job_cancel = nil
+      end
+      pcall(function()
+        folder:remove(target)
+      end)
+      S.download = nil
+      H.invalidate()
+    end
+    active_cancel = stop
     local step
     step = function()
+      if cancelled then
+        return
+      end
       parts = parts + 1
       if parts > MAX_PARTS then
         return finish(true)
       end
       local range = { Range = 'bytes=' .. offset .. '-' .. (offset + PART - 1) }
-      H.request(book.href, function(body, err, headers, nbytes, status)
+      job_cancel = H.request(book.href, function(body, err, headers, nbytes, status)
+        job_cancel = nil
+        if cancelled then
+          return
+        end
         local ext = file_extension(book)
         local html_book = tostring(book.type or ''):lower():find('html', 1, true) ~= nil
         local fine, saved = pcall(function()
@@ -129,19 +225,44 @@ Download.start = function()
             return nil
           end
           local cr = NET.header(headers, 'content-range')
-          local first, total
+          local first, last, total
           if cr then
-            first, _, total = tostring(cr):match('bytes%s+(%d+)%-(%d+)/(%d+)')
+            local raw = tostring(cr)
+            local f, l, t = raw:match('^bytes%s+(%d+)%-(%d+)/(%d+)$')
+            if not f then
+              f, l = raw:match('^bytes%s+(%d+)%-(%d+)/%*$')
+              t = nil
+            end
+            if not f then
+              return nil
+            end
+            first, last, total = tonumber(f), tonumber(l), tonumber(t)
+            if not first or not last or last < first then
+              return nil
+            end
+            if total and (total < last + 1 or total < 1) then
+              return nil
+            end
           end
           if status == 200 and offset > 0 then
-            folder:remove(name)
+            folder:remove(target)
             offset, S.download.total = 0, 0
           elseif status == 206 and not cr then
             return nil
-          elseif first and tonumber(first) ~= offset then
+          elseif status == 206 and cr then
+            if first ~= offset then
+              return nil
+            end
+            if #body > last - first + 1 then
+              return nil
+            end
+            if total and offset + #body > total then
+              return nil
+            end
+          elseif cr and first ~= offset then
             return nil
           end
-          local wrote = offset == 0 and folder:write(name, body) or folder:append(name, body)
+          local wrote = offset == 0 and folder:write(target, body) or folder:append(target, body)
           if not wrote then
             return nil
           end
@@ -163,6 +284,9 @@ Download.start = function()
           end
           return 'more'
         end)
+        if cancelled then
+          return
+        end
         if not fine or saved ~= 'more' then
           return finish(not fine or saved ~= 'done')
         end
@@ -171,7 +295,7 @@ Download.start = function()
     end
     step()
   end
-  if folder:exists(name) then
+  if has_old then
     return ALERT.yesno({
       title = H.T('book.download'),
       message = H.T('book.redownload', { name = name }),
