@@ -79,10 +79,51 @@ local huge_gif = 'GIF89a'
   .. '\44'
   .. '\0'
   .. '\59'
-local g = assert(GIF.decode(huge_gif))
-eq(g.width, 1, 'the logical canvas stays small')
-eq(#g.frames, 1, 'the oversized frame is still kept')
-eq(g.frames[1].pixels, '\0', 'only the visible pixel is written')
+local hg, hgerr = GIF.decode(huge_gif)
+eq(hg, nil, 'a huge frame descriptor is rejected')
+eq(hgerr, 'too_large', 'huge frame reports too_large')
+
+local big_canvas_gif = 'GIF89a'
+  .. le16(4096)
+  .. le16(4096)
+  .. '\0\0\0'
+  .. '\44'
+  .. le16(0)
+  .. le16(0)
+  .. le16(4096)
+  .. le16(4096)
+  .. '\0'
+  .. '\2'
+  .. '\2'
+  .. '\44'
+  .. '\0'
+  .. '\59'
+local bg, bgerr = GIF.decode(big_canvas_gif)
+eq(bg, nil, 'an oversized logical canvas is rejected')
+eq(bgerr, 'too_large', 'oversized canvas reports too_large')
+
+local token = { cancelled = true }
+local cg, cerr = GIF.decode(
+  'GIF89a'
+    .. le16(1)
+    .. le16(1)
+    .. '\0\0\0'
+    .. '\44'
+    .. le16(0)
+    .. le16(0)
+    .. le16(1)
+    .. le16(1)
+    .. '\0'
+    .. '\2\2\44\0\59',
+  { token = token }
+)
+eq(cg, nil, 'a cancelled token stops GIF decode')
+eq(cerr, 'cancelled', 'cancelled GIF reports cancelled')
+
+local LZW = dofile('src/image/gif/lzw.lua')
+local exp = string.rep('\4', 4)
+local eout, eerr = LZW.decode(string.rep('\255', 4096), 2, { max_out = 8 })
+check(eout == nil or #eout <= 8, 'lzw output is bounded by max_out')
 
 local truncated = GIF.decode('GIF89a' .. le16(1) .. le16(1) .. '\0\0\0' .. '\33\249')
 check(truncated ~= nil, 'a truncated graphic-control extension is survived')

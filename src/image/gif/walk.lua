@@ -12,6 +12,7 @@ local Walk = {}
 
 Walk.MAX_PIXELS = 262144
 Walk.MAX_FRAMES = 16
+Walk.MAX_SIDE = 8192
 
 local CHAR = Chars.byte
 local u16, palette, sub_blocks = Blocks.u16, Blocks.palette, Blocks.sub_blocks
@@ -23,9 +24,14 @@ Walk.walk = function(data, opts)
   if not Source.is(data) or data:sub(1, 3) ~= 'GIF' then
     return nil, 'not_gif'
   end
+  local token = opts.token
   local total = data:size()
   local w, h = u16(data, 7), u16(data, 9)
-  if w * h > (opts.max_pixels or Walk.MAX_PIXELS) then
+  local max_pixels = opts.max_pixels or Walk.MAX_PIXELS
+  if w < 1 or h < 1 then
+    return nil, 'bad_size'
+  end
+  if w > Walk.MAX_SIDE or h > Walk.MAX_SIDE or w * h > max_pixels then
     return nil, 'too_large'
   end
   local packed = data:byte(11) or 0
@@ -41,12 +47,17 @@ Walk.walk = function(data, opts)
   local blank = rep(bgchar, w)
   local rows = {}
   for y = 0, h - 1 do
+    if y % 64 == 0 then
+      Async.checkpoint()
+      if token and token.cancelled then
+        return nil, 'cancelled'
+      end
+    end
     rows[y + 1] = blank
   end
   local frames, frame_count = {}, 0
   local max_frames = opts.max_frames or Walk.MAX_FRAMES
   local delay, transparent, disposal = 0, nil, 0
-  local token = opts.token
   while at <= total and frame_count < max_frames do
     if token and token.cancelled then
       return nil, 'cancelled'
@@ -85,10 +96,22 @@ Walk.walk = function(data, opts)
         colors = palette(data, at, n)
         at = at + 3 * n
       end
+      if fw < 1 or fh < 1 then
+        return nil, 'bad_frame'
+      end
+      if fw > Walk.MAX_SIDE or fh > Walk.MAX_SIDE or fw * fh > max_pixels then
+        return nil, 'too_large'
+      end
+      if token and token.cancelled then
+        return nil, 'cancelled'
+      end
       local min_size = data:byte(at)
       local blob, next_at = sub_blocks(data, at + 1)
       at = next_at
-      local indices = LZW.decode(blob, min_size)
+      local indices, lerr = LZW.decode(blob, min_size, { max_out = fw * fh + 1024, token = token })
+      if not indices then
+        return nil, lerr or 'bad_lzw'
+      end
       local saved
       if disposal == 3 then
         saved = { unpack(rows, 1, h) }

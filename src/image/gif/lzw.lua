@@ -12,6 +12,7 @@ local LZW = {}
 
 local MAX_CODE = 4096
 local OUT_CHUNK = 1024
+LZW.MAX_OUTPUT = 1048576
 local POW2 = {}
 for i = 0, 24 do
   POW2[i] = 2 ^ i
@@ -19,7 +20,8 @@ end
 
 local unpack = rawget(table, 'unpack')
 
-LZW.decode = function(data, min_size)
+LZW.decode = function(data, min_size, opts)
+  opts = opts or {}
   if
     type(data) ~= 'string'
     or type(min_size) ~= 'number'
@@ -29,6 +31,9 @@ LZW.decode = function(data, min_size)
   then
     return ''
   end
+  local max_out = opts.max_out or LZW.MAX_OUTPUT
+  local token = opts.token
+  local out_len = 0
   local clear = 2 ^ min_size
   local stop = clear + 1
   local prefix, suffix, first = {}, {}, {}
@@ -61,6 +66,9 @@ LZW.decode = function(data, min_size)
     if ck == 0 then
       ck = 512
       Async.checkpoint()
+      if token and token.cancelled then
+        return nil, 'cancelled'
+      end
     end
     if code == stop then
       break
@@ -70,6 +78,10 @@ LZW.decode = function(data, min_size)
       pow = POW2[code_size]
       prev = nil
     elseif code < clear then
+      out_len = out_len + 1
+      if out_len > max_out then
+        return nil, 'too_large'
+      end
       blen = blen + 1
       buf[blen] = code
       if blen == OUT_CHUNK then
@@ -95,6 +107,10 @@ LZW.decode = function(data, min_size)
       end
       top = top + 1
       stack[top] = c
+      out_len = out_len + top
+      if out_len > max_out then
+        return nil, 'too_large'
+      end
       for i = top, 1, -1 do
         blen = blen + 1
         buf[blen] = stack[i]
@@ -123,6 +139,10 @@ LZW.decode = function(data, min_size)
       end
       top = top + 1
       stack[top] = c
+      out_len = out_len + top
+      if out_len > max_out then
+        return nil, 'too_large'
+      end
       for i = top, 1, -1 do
         blen = blen + 1
         buf[blen] = stack[i]
