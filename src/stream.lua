@@ -69,7 +69,7 @@ function Stream.Reader:read(n)
   if self.pos >= self.size or n < 1 then
     return nil
   end
-  local out = {}
+  local first, out, nout = nil, nil, 0
   local want, got = n, 0
   while want > 0 do
     local at = self.pos
@@ -78,9 +78,8 @@ function Stream.Reader:read(n)
       if len < 1 then
         break
       end
-      local ok, data = pcall(function()
-        return self.ctx.files:read(self.name, at, len)
-      end)
+      local files = self.ctx.files
+      local ok, data = pcall(files.read, files, self.name, at, len)
       if not ok or type(data) ~= 'string' or data == '' then
         break
       end
@@ -88,10 +87,24 @@ function Stream.Reader:read(n)
     end
     local off = self.pos - self.buf_at + 1
     local take = math.min(want, #self.buf - off + 1)
-    out[#out + 1] = self.buf:sub(off, off + take - 1)
-    self.pos = self.pos + take
-    want = want - take
-    got = got + take
+    local piece = self.buf:sub(off, off + take - 1)
+    if not first then
+      first, got = piece, take
+      self.pos = self.pos + take
+      want = want - take
+      if want == 0 then
+        break
+      end
+    else
+      if not out then
+        out, nout = { first }, 1
+      end
+      nout = nout + 1
+      out[nout] = piece
+      self.pos = self.pos + take
+      want = want - take
+      got = got + take
+    end
   end
   if got == 0 then
     return nil
@@ -103,7 +116,10 @@ function Stream.Reader:read(n)
       pcall(self.on_progress, self.pos / self.size)
     end
   end
-  return table.concat(out)
+  if not out then
+    return first
+  end
+  return table.concat(out, '', 1, nout)
 end
 
 function Stream.Reader:chunks()
@@ -132,9 +148,8 @@ Stream.bytes = function(ctx, name, opts)
       return
     end
     local len = math.min(self.chunk, self.length - start + 1)
-    local ok, data = pcall(function()
-      return self.ctx.files:read(self.name, start - 1, len)
-    end)
+    local files = self.ctx.files
+    local ok, data = pcall(files.read, files, self.name, start - 1, len)
     if not ok or type(data) ~= 'string' then
       data = ''
     end
@@ -155,6 +170,10 @@ Stream.bytes = function(ctx, name, opts)
     b = math.min(self.length, tonumber(b) or self.length)
     if b < a then
       return ''
+    end
+    if a >= self.win_start and b < self.win_start + #self.win then
+      local off = a - self.win_start + 1
+      return self.win:sub(off, off + b - a)
     end
     local parts, pos = {}, a
     while pos <= b do
@@ -199,16 +218,13 @@ function Stream.Writer:flush()
   end
   local data = table.concat(self.parts)
   self.parts, self.len = {}, 0
+  local files = self.ctx.files
   local ok, err
   if self.fresh then
     self.fresh = false
-    ok, err = pcall(function()
-      return self.ctx.files:write(self.name, data)
-    end)
+    ok, err = pcall(files.write, files, self.name, data)
   else
-    ok, err = pcall(function()
-      return self.ctx.files:append(self.name, data)
-    end)
+    ok, err = pcall(files.append, files, self.name, data)
   end
   if not ok or err == false then
     return nil, 'write_failed'

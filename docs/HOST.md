@@ -59,10 +59,10 @@ cover decoding:
 
 | Input | Work | Time |
 | --- | --- | --- |
-| 64x64 WebP | Lua VP8 decode | 0.43 s |
-| 170x255 WebP (`/cover/<id>/sm`) | Lua VP8 decode | 4.4 s |
-| 340x510 WebP (feed cover) | Lua VP8 decode (extrapolated) | ~18 s |
-| 1400x2100 JPEG (`/cover/<id>/og`) | Lua JPEG parse, 1/8 scale | 39.6 s |
+| 64x64 WebP | Lua VP8 decode | 0.20 s |
+| 170x255 WebP (`/cover/<id>/sm`) | Lua VP8 decode | 1.78 s |
+| 340x510 WebP (feed cover) | Lua VP8 decode | 6.4 s |
+| 1400x2100 JPEG (`/cover/<id>/og`) | Lua JPEG parse, 1/8 scale | 10.8 s |
 
 The `/og` fallback also needs the login round-trips and a 662 KB download, so
 the app tries `/sm` WebP first and keeps the streamed `/og` path as fallback.

@@ -115,3 +115,27 @@ local src = Stream.bytes(ctx, 'vp8.webp')
 local fjob = assert(Codec.open(src))
 eq(fjob.format, 'webp', 'file source dispatch works')
 eq(collect(fjob), vfull.pixels, 'file source rows match')
+
+local function stops_mid_run(data, label)
+  local token = Stream.token()
+  local cjob = assert(Codec.open(data, { token = token }))
+  local rows = 0
+  local ok, err = cjob:run(function(row, y)
+    rows = rows + 1
+    if rows == 1 then
+      Stream.cancel(token)
+    end
+    return true
+  end)
+  eq(ok, nil, label .. ' cancels mid run')
+  eq(err, 'cancelled', label .. ' reports cancelled')
+  eq(rows, 1, label .. ' stops at the next checkpoint')
+end
+stops_mid_run(jpg, 'jpeg')
+stops_mid_run(webp, 'webp')
+stops_mid_run(bmp, 'bmp')
+local gif_token = Stream.token()
+Stream.cancel(gif_token)
+local gj, gerr = assert(Codec.open(gif_bytes, { token = gif_token })):run(function() end)
+eq(gj, nil, 'gif cancellation before run')
+eq(gerr, 'cancelled', 'gif reports cancelled')

@@ -1,126 +1,128 @@
--- Entropy bit reader for baseline JPEG.
--- 0xFF00 stuffing is handled while filling the reservoir. An 8-bit lookup
--- covers almost every Huffman code; the canonical walk handles longer ones.
+-- Entropy reader tables and chunked byte source for baseline JPEG.
+-- POW holds exact powers of two so reservoir arithmetic stays inside a signed
+-- 32-bit integer; fast_table pads Huffman codes up to 8 bits into a direct
+-- lookup indexed by the next eight bits of the stream.
 
 local Bits = {}
 
-local POW = {}
-for i = 0, 32 do
-  POW[i] = 2 ^ i
+local POW = { [0] = 1 }
+for i = 1, 27 do
+  POW[i] = POW[i - 1] * 2
 end
 Bits.POW = POW
+
+local CHUNK = 8192
+local byte, floor = string.byte, math.floor
 
 Bits.fast_table = function(t)
   local sym, len = {}, {}
   for l = 1, 8 do
-    local code = t.first[l]
-    for k = 0, t.counts[l] - 1 do
-      local s = t.symbols[t.index[l] + k]
-      local base = code * POW[8 - l]
-      for pad = 0, POW[8 - l] - 1 do
-        sym[base + pad] = s
-        len[base + pad] = l
+    local count = t.counts[l]
+    if count > 0 then
+      local shift = 8 - l
+      local pad = POW[shift]
+      local at = t.first[l] * pad
+      local base = t.index[l]
+      for k = 0, count - 1 do
+        local s = t.symbols[base + k]
+        for p = 0, pad - 1 do
+          sym[at + p] = s
+          len[at + p] = l
+        end
+        at = at + pad
       end
-      code = code + 1
     end
   end
   return sym, len
 end
 
-Bits.new = function(data, at)
-  return setmetatable({ data = data, pos = at, buf = 0, count = 0 }, { __index = Bits })
+Bits.load_chunk = function(src, pos)
+  local raw = src:sub(pos, pos + CHUNK - 1)
+  local n = #raw
+  if n == 0 then
+    return nil, pos, nil
+  end
+  if byte(raw, n) == 0xFF then
+    if n == 1 then
+      local more = src:sub(pos + 1, pos + 1)
+      if more == '' then
+        return nil, pos + 1, nil
+      end
+      raw = raw .. more
+      n = 2
+    end
+    raw = raw:sub(1, n - 1)
+    n = n - 1
+  end
+  local marker
+  local m = raw:find('\255[^%z]')
+  if m then
+    marker = pos + m - 1
+    raw = raw:sub(1, m - 1)
+    n = m - 1
+  end
+  local clean = raw:gsub('\255\0', '\255')
+  return clean, marker or (pos + n), marker
 end
 
-Bits.fill = function(self)
-  if self.count >= 8 then
-    return
+Bits.refill_slow = function(S)
+  local buf, count = S.buf, S.count
+  while count < 20 do
+    if S.cpos > S.clen then
+      if S.marker_at then
+        S.eof = true
+      else
+        local clean, next_pos, marker = Bits.load_chunk(S.src, S.load_pos)
+        S.load_pos = next_pos
+        if marker then
+          S.marker_at = marker
+        end
+        if clean and #clean > 0 then
+          S.chunk, S.cpos, S.clen = clean, 1, #clean
+        else
+          S.eof = true
+        end
+      end
+    end
+    if S.eof or S.cpos > S.clen then
+      break
+    end
+    buf = buf * 256 + byte(S.chunk, S.cpos)
+    S.cpos = S.cpos + 1
+    count = count + 8
   end
-  local b = self.data:byte(self.pos)
-  if not b then
-    return
-  end
-  local nextb = b == 0xFF and self.data:byte(self.pos + 1) or nil
-  if b == 0xFF and nextb ~= 0 then
-    return
-  end
-  self.pos = self.pos + (b == 0xFF and 2 or 1)
-  self.buf = self.buf * 256 + b
-  self.count = self.count + 8
+  S.buf, S.count = buf, count
 end
 
-Bits.read_bit = function(self)
-  self:fill()
-  if self.count == 0 then
-    return 0
-  end
-  self.count = self.count - 1
-  local mask = POW[self.count]
-  if self.buf >= mask then
-    self.buf = self.buf - mask
-    return 1
-  end
-  return 0
-end
-
-Bits.receive = function(self, n)
-  local v = 0
-  for _ = 1, n do
-    v = v * 2 + self:read_bit()
-  end
-  return v
-end
-
-Bits.drop = function(self, n)
-  while n > 0 and self.count > 0 do
-    local take = n < self.count and n or self.count
-    self.count = self.count - take
-    self.buf = self.buf % POW[self.count]
-    n = n - take
-  end
-  if n > 0 then
-    self:receive(n)
-  end
-end
-
-Bits.slow = function(self, t)
+Bits.slow_symbol = function(S, t)
+  local buf, count = S.buf, S.count
   local code, l = 0, 0
   while l < 16 do
-    code = code * 2 + self:read_bit()
+    if count < 1 then
+      Bits.refill_slow(S)
+      buf, count = S.buf, S.count
+    end
+    local bit = 0
+    if count > 0 then
+      count = count - 1
+      if buf >= POW[count] then
+        buf = buf - POW[count]
+        bit = 1
+      end
+    end
+    code = code * 2 + bit
     l = l + 1
     local off = code - t.first[l]
     if off >= 0 and off < t.counts[l] then
+      S.buf, S.count = buf, count
+      if count < 20 and not S.eof then
+        Bits.refill_slow(S)
+      end
       return t.symbols[t.index[l] + off]
     end
   end
+  S.buf, S.count = buf, count
   return 0
-end
-
-Bits.symbol = function(self, sym, len, t)
-  self:fill()
-  local at = self.count >= 8 and math.floor(self.buf / POW[self.count - 8]) % 256
-    or math.floor(self.buf * POW[8 - self.count]) % 256
-  local l = len[at]
-  if not l then
-    return self:slow(t)
-  end
-  self.count = self.count > l and self.count - l or 0
-  self.buf = self.buf % POW[self.count]
-  return sym[at]
-end
-
-Bits.restart = function(self)
-  self.buf, self.count = 0, 0
-  local size = self.data.size and self.data:size() or #self.data
-  while self.pos <= size do
-    if self.data:byte(self.pos) == 0xFF then
-      local n = self.data:byte(self.pos + 1)
-      if n and n >= 0xD0 and n <= 0xD7 then
-        self.pos = self.pos + 2
-        return
-      end
-    end
-    self.pos = self.pos + 1
-  end
 end
 
 return Bits

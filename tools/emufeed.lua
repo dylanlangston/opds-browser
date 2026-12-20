@@ -14,6 +14,10 @@ local Stream = dofile('src/stream.lua')
 local Async = dofile('src/async.lua')
 local VP8 = dofile('src/image/vp8/decoder.lua')
 local JPEG = dofile('src/image/jpeg.lua')
+local GIF = dofile('src/image/gif.lua')
+local BMP = dofile('src/image/bmp.lua')
+local PNG = dofile('src/image/png.lua')
+local Codec = dofile('src/image/codec.lua')
 
 do
   local request = HOST.request
@@ -151,32 +155,53 @@ do
   local draw_test = false
 
   local bench = function()
+    local gc_count = function()
+      local ok, v = pcall(function()
+        return STATE.ctx.gc:count()
+      end)
+      return ok and tonumber(v) or -1
+    end
+    local heap = function()
+      local ok, kb = pcall(function()
+        STATE.ctx.gc:collect()
+        return math.floor(STATE.ctx.gc:count())
+      end)
+      return ok and kb or -1
+    end
+    local function rows_of(w, h)
+      local rows = {}
+      for y = 0, h - 1 do
+        local t = {}
+        for x = 0, w - 1 do
+          t[x + 1] = string.char((x * 7 + y * 13) % 256)
+        end
+        rows[y + 1] = table.concat(t)
+      end
+      return rows
+    end
     Async.spawn(function()
-      local function run(label, file, opener)
+      local function timed(label, fn)
         local pok, perr = pcall(function()
-          local src = Stream.bytes(STATE.ctx, file)
-          local t0 = STATE.ctx.clock:millis()
-          local job, err = opener(src)
-          if not job then
-            report('bench ' .. label .. ' err=' .. tostring(err))
-            return
+          local kb0 = heap()
+          local peak = 0
+          local sample = function()
+            local c = gc_count()
+            if c > peak then
+              peak = c
+            end
           end
-          local rows, bytes = 0, 0
-          local ok, rerr = job:run(function(row)
-            rows = rows + 1
-            bytes = bytes + #row
-          end)
+          local t0 = STATE.ctx.clock:millis()
+          local note = fn(sample)
           local t1 = STATE.ctx.clock:millis()
+          local kb1 = heap()
           report(
-            ('bench %s ok=%s err=%s ms=%d rows=%d bytes=%d dims=%dx%d'):format(
+            ('bench %s ms=%d heap=%d->%d peak=%d %s'):format(
               label,
-              tostring(ok),
-              tostring(rerr),
               t1 - t0,
-              rows,
-              bytes,
-              job.width,
-              job.height
+              kb0,
+              kb1,
+              peak,
+              tostring(note or '')
             )
           )
         end)
@@ -184,12 +209,143 @@ do
           report('bench ' .. label .. ' EXC ' .. tostring(perr))
         end
       end
+      local function run(label, file, opener)
+        timed(label, function(sample)
+          local src = Stream.bytes(STATE.ctx, file)
+          local job, err = opener(src)
+          if not job then
+            return 'err=' .. tostring(err)
+          end
+          local rows, bytes = 0, 0
+          local ok, rerr = job:run(function(row)
+            rows = rows + 1
+            bytes = bytes + #row
+            if rows % 8 == 0 then
+              sample()
+            end
+          end)
+          return ('ok=%s err=%s rows=%d bytes=%d dims=%dx%d'):format(
+            tostring(ok),
+            tostring(rerr),
+            rows,
+            bytes,
+            job.width,
+            job.height
+          )
+        end)
+      end
+      local function pipe_png(label, file, opts)
+        timed(label, function(sample)
+          local bytes = 0
+          local sink = {
+            write = function(_, data)
+              bytes = bytes + #data
+              return true
+            end,
+          }
+          local o = {}
+          for k, v in pairs(opts or {}) do
+            o[k] = v
+          end
+          o.on_row = function(_, y)
+            if y % 8 == 0 then
+              sample()
+            end
+          end
+          local w, h, err = Codec.to_png(Stream.bytes(STATE.ctx, file), sink, o)
+          return ('ok=%s err=%s bytes=%d dims=%dx%d'):format(
+            tostring(w ~= nil),
+            tostring(err),
+            bytes,
+            tostring(w),
+            tostring(h)
+          )
+        end)
+      end
       run('webp_64', 'w0.webp', function(s)
         return VP8.open(s, { max_pixels = 10000 })
       end)
       run('webp_sm', 'w2.webp', function(s)
         return VP8.open(s, { max_pixels = 100000 })
       end)
+      run('jpeg_cover', 'j1.jpg', function(s)
+        return JPEG.open(s)
+      end)
+      run('jpeg_og', 'og1.jpg', function(s)
+        return JPEG.open(s)
+      end)
+      run('gif_static', 'g1.gif', function(s)
+        return GIF.open(s, { max_pixels = 100000, max_frames = 1 })
+      end)
+      run('gif_anim', 'g2.gif', function(s)
+        return GIF.open(s, { max_pixels = 100000, max_frames = 16 })
+      end)
+      run('bmp_8', 'b1.bmp', function(s)
+        return BMP.open(s, { max_pixels = 100000 })
+      end)
+      run('bmp_24', 'b2.bmp', function(s)
+        return BMP.open(s, { max_pixels = 100000 })
+      end)
+      local png_rows = rows_of(170, 255)
+      timed('png_enc', function(sample)
+        local bytes = 0
+        local sink = {
+          write = function(_, data)
+            bytes = bytes + #data
+            return true
+          end,
+        }
+        local enc = PNG.encoder(sink, 170, 255)
+        for i, r in ipairs(png_rows) do
+          enc:row(r)
+          if i % 16 == 0 then
+            sample()
+          end
+        end
+        enc:finish()
+        return 'bytes=' .. bytes
+      end)
+      timed('codec_webp_png', function(sample)
+        local src = Stream.bytes(STATE.ctx, 'w2.webp')
+        local png, w, h = Codec.png_bytes(src, {
+          max_pixels = 100000,
+          on_row = function(_, y)
+            if y % 8 == 0 then
+              sample()
+            end
+          end,
+        })
+        return 'ok='
+          .. tostring(png ~= nil)
+          .. ' bytes='
+          .. tostring(png and #png)
+          .. ' '
+          .. tostring(w)
+          .. 'x'
+          .. tostring(h)
+      end)
+      timed('codec_jpeg_png', function(sample)
+        local src = Stream.bytes(STATE.ctx, 'j1.jpg')
+        local png, w, h = Codec.png_bytes(src, {
+          on_row = function(_, y)
+            if y % 8 == 0 then
+              sample()
+            end
+          end,
+        })
+        return 'ok='
+          .. tostring(png ~= nil)
+          .. ' bytes='
+          .. tostring(png and #png)
+          .. ' '
+          .. tostring(w)
+          .. 'x'
+          .. tostring(h)
+      end)
+      run('webp_md', 'w1.webp', function(s)
+        return VP8.open(s, { max_pixels = 200000 })
+      end)
+      pipe_png('pipe_webp_md', 'w1.webp', { max_pixels = 200000 })
       report('bench done')
       pcall(LOG.flush)
     end, {

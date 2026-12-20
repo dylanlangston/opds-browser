@@ -1,10 +1,33 @@
 -- Uncompressed BMP (BI_RGB, 8/24/32 bpp) streaming to grayscale rows.
 local Source = dofile('src/image/source.lua')
 local Async = dofile('src/async.lua')
+local Chars = dofile('src/image/chars.lua')
 
 local BMP = {}
 
 BMP.MAX_PIXELS = 1048576
+
+local CHAR = Chars.byte
+local byte, floor = string.byte, math.floor
+local char, concat = string.char, table.concat
+local unpack = rawget(table, 'unpack')
+
+local pack_row = function(t, n)
+  local parts, np, x0 = {}, 0, 0
+  while x0 < n do
+    local x1 = x0 + 1024
+    if x1 > n then
+      x1 = n
+    end
+    np = np + 1
+    parts[np] = char(unpack(t, x0 + 1, x1))
+    x0 = x1
+  end
+  if np == 1 then
+    return parts[1]
+  end
+  return concat(parts, '', 1, np)
+end
 
 local u16 = function(s, at)
   local a, b = s:byte(at), s:byte(at + 1)
@@ -34,7 +57,7 @@ local i32 = function(s, at)
 end
 
 local luma = function(r, g, b)
-  return math.floor(0.299 * r + 0.587 * g + 0.114 * b + 0.5)
+  return floor(0.299 * r + 0.587 * g + 0.114 * b + 0.5)
 end
 
 BMP.open = function(value, opts)
@@ -64,46 +87,53 @@ BMP.open = function(value, opts)
   if w * h > (opts.max_pixels or BMP.MAX_PIXELS) then
     return nil, 'too_large'
   end
-  local stride = math.floor((bpp * w + 31) / 32) * 4
+  local stride = floor((bpp * w + 31) / 32) * 4
   if offset + stride * h > src:size() then
     return nil, 'truncated'
   end
-  local palette
+  local pmap
   if bpp == 8 then
-    local count = math.min(256, math.floor((offset - 14 - dib) / 4))
-    palette = {}
+    local count = math.min(256, floor((offset - 14 - dib) / 4))
+    local palette = {}
     for i = 0, count - 1 do
       local at = 15 + dib + i * 4
-      palette[i] = string.char(luma(src:byte(at + 2), src:byte(at + 1), src:byte(at)))
+      palette[i] = CHAR[luma(src:byte(at + 2), src:byte(at + 1), src:byte(at))]
+    end
+    pmap = {}
+    for i = 0, 255 do
+      pmap[CHAR[i]] = palette[i] or '\0'
     end
   end
 
   local job = { width = w, height = h, format = 'bmp' }
   job.run = function(self, emit)
+    local chars = {}
+    local token = opts.token
     for y = 0, h - 1 do
-      if opts.token and opts.token.cancelled then
+      if token and token.cancelled then
         return nil, 'cancelled'
       end
       local fy = topdown and y or (h - 1 - y)
-      local row = src:sub(offset + fy * stride + 1, offset + fy * stride + stride)
-      local chars = {}
+      local at = offset + fy * stride + 1
+      local row = src:sub(at, at + stride - 1)
+      local out
       if bpp == 8 then
-        for x = 0, w - 1 do
-          local idx = row:byte(x + 1) or 0
-          chars[x + 1] = palette[idx] or '\0'
+        local line = row:sub(1, w)
+        if #line < w then
+          line = line .. string.rep('\0', w - #line)
         end
-      elseif bpp == 24 then
-        for x = 0, w - 1 do
-          local b, g, r = row:byte(x * 3 + 1), row:byte(x * 3 + 2), row:byte(x * 3 + 3)
-          chars[x + 1] = string.char(luma(r or 0, g or 0, b or 0))
-        end
+        out = line:gsub('.', pmap)
       else
-        for x = 0, w - 1 do
-          local b, g, r = row:byte(x * 4 + 1), row:byte(x * 4 + 2), row:byte(x * 4 + 3)
-          chars[x + 1] = string.char(luma(r or 0, g or 0, b or 0))
+        local step = bpp / 8
+        local at3 = 1
+        for x = 1, w do
+          local b, g, r = byte(row, at3, at3 + 2)
+          chars[x] = luma(r or 0, g or 0, b or 0)
+          at3 = at3 + step
         end
+        out = pack_row(chars, w)
       end
-      local ok, err = emit(table.concat(chars), y)
+      local ok, err = emit(out, y)
       if ok == false then
         return nil, err
       end

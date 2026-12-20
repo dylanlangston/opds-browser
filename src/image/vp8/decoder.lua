@@ -1,6 +1,7 @@
 local Source = dofile('src/image/source.lua')
 local Async = dofile('src/async.lua')
 local WebP = dofile('src/image/webp.lua')
+local Bool = dofile('src/image/vp8/bool.lua')
 local Header = dofile('src/image/vp8/header.lua')
 local Modes = dofile('src/image/vp8/modes.lua')
 local Tokens = dofile('src/image/vp8/tokens.lua')
@@ -9,11 +10,15 @@ local Plane = dofile('src/image/vp8/plane.lua')
 
 local VP8 = {}
 
+local get = Bool.get
+local char, concat = string.char, table.concat
+local unpack = rawget(table, 'unpack')
+
 local segment_id = function(bool, tree)
-  if bool:get(tree[1]) == 1 then
-    return 2 + bool:get(tree[3])
+  if get(bool, tree[1]) == 1 then
+    return 2 + get(bool, tree[3])
   end
-  return bool:get(tree[2])
+  return get(bool, tree[2])
 end
 
 VP8.open = function(value, opts)
@@ -36,71 +41,101 @@ VP8.open = function(value, opts)
   end
   local job = { width = h.width, height = h.height, format = 'webp' }
   job.run = function(self, emit)
-    local pw, ph = h.mb_cols * 16, h.mb_rows * 16
-    -- Four extra columns hold the above-right pixels used by B_PRED.
-    local P = Plane.new(pw + 4, ph)
+    local pw = h.mb_cols * 16
+    local R = Plane.stream(pw)
     local modes = Modes.new(h.mb_cols)
-    local left, above = {}, {}
+    local above = {}
     for c = 1, h.mb_cols do
-      above[c] = {}
-      for i = 1, 9 do
-        above[c][i] = 0
-      end
+      above[c] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     end
+    local left = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+    local coeffs, tmp, out, y2, nz = {}, {}, {}, {}, {}
+    local chars = {}
+    local token = opts.token
+    local hb = h.bool
+    local tokens = h.tokens
+    local ntokens = #tokens
     for row = 0, h.mb_rows - 1 do
-      if opts.token and opts.token.cancelled then
+      if token and token.cancelled then
         return nil, 'cancelled'
       end
-      modes.left = { y_mode = 0, bmodes = {} }
       for i = 1, 9 do
         left[i] = 0
       end
-      local token_bool = h.tokens[row % #h.tokens + 1]
+      local token_bool = tokens[row % ntokens + 1]
+      local top = row == 0
       for col = 0, h.mb_cols - 1 do
         if col % 4 == 0 then
           Async.checkpoint()
-          if opts.token and opts.token.cancelled then
+          if token and token.cancelled then
             return nil, 'cancelled'
           end
         end
         local seg = 0
         if h.segments.enabled and h.segments.update_map then
-          seg = segment_id(h.bool, h.segments.tree)
+          seg = segment_id(hb, h.segments.tree)
         end
-        local skip = h.skip.enabled and h.bool:get(h.skip.prob) or 0
-        local m = Modes.decode(modes, h.bool, col + 1)
-        local coeffs
+        local skip = h.skip.enabled and get(hb, h.skip.prob) or 0
+        local ym, bm_tab, bm_off = Modes.decode(modes, hb, col + 1)
+        local has = false
         if skip == 1 then
-          Tokens.reset(left, above[col + 1], m.y_mode)
+          Tokens.reset(left, above[col + 1], ym)
         else
-          coeffs = Tokens.mb(token_bool, m.y_mode, h.coeff, left, above[col + 1])
+          coeffs = Tokens.mb(token_bool, ym, h.coeff, left, above[col + 1], coeffs, nz)
+          has = true
         end
-        Recon.mb(P, col * 16, row * 16, m.y_mode, m.bmodes, coeffs, h.factors[seg + 1])
+        Recon.mb(
+          R,
+          col * 16,
+          ym,
+          bm_tab,
+          bm_off,
+          has and coeffs or nil,
+          h.factors[seg + 1],
+          top,
+          nz,
+          tmp,
+          out,
+          y2
+        )
       end
-      -- Right border for the next row's above-right pixels.
-      local v = Plane.get(P, pw - 1, row * 16 + 15)
-      for i = 0, 3 do
-        Plane.put(P, pw + i, row * 16 + 15, v)
+      local row16 = R[16]
+      local v = row16[pw + 1]
+      row16[pw + 2], row16[pw + 3], row16[pw + 4], row16[pw + 5] = v, v, v, v
+      local y0 = row * 16
+      for r = 0, 15 do
+        local y = y0 + r
+        if y >= h.height then
+          break
+        end
+        local rt = R[r + 1]
+        local w = h.width
+        local parts, np, x0 = chars, 0, 0
+        while x0 < w do
+          local x1 = x0 + 1024
+          if x1 > w then
+            x1 = w
+          end
+          np = np + 1
+          parts[np] = char(unpack(rt, x0 + 2, x1 + 1))
+          x0 = x1
+        end
+        local rowstr = np == 1 and parts[1] or concat(parts, '', 1, np)
+        local ok, emit_err = emit(rowstr, y)
+        if ok == false then
+          return nil, emit_err
+        end
+        if token and token.cancelled then
+          return nil, 'cancelled'
+        end
       end
       Async.checkpoint()
       if opts.on_progress then
         pcall(opts.on_progress, (row + 1) / h.mb_rows)
       end
-    end
-    for y = 0, h.height - 1 do
-      if opts.token and opts.token.cancelled then
-        return nil, 'cancelled'
-      end
-      local chars = {}
-      for x = 0, h.width - 1 do
-        chars[x + 1] = string.char(Plane.get(P, x, y))
-      end
-      local ok, emit_err = emit(table.concat(chars), y)
-      if ok == false then
-        return nil, emit_err
-      end
-      if y % 16 == 15 then
-        Async.checkpoint()
+      if row < h.mb_rows - 1 then
+        Plane.rotate(R)
+        Modes.next_row(modes)
       end
     end
     return true

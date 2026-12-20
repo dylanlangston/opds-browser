@@ -2,12 +2,22 @@
 -- Codes are packed LSB-first and grow from min_size+1 up to 12 bits. A clear
 -- code resets the dictionary; the "code == next" case is the KwKwK quirk.
 -- The code size must be 2..8 (GIF89a) and the table stops at 4096 entries.
+-- Entries live in prefix/suffix/first arrays rather than concatenated strings,
+-- and output is flushed in 1 KB chunks so the heap grows with the image, not
+-- with the square of the dictionary depth.
 
 local Async = dofile('src/async.lua')
 
 local LZW = {}
 
 local MAX_CODE = 4096
+local OUT_CHUNK = 1024
+local POW2 = {}
+for i = 0, 24 do
+  POW2[i] = 2 ^ i
+end
+
+local unpack = rawget(table, 'unpack')
 
 LZW.decode = function(data, min_size)
   if
@@ -21,65 +31,120 @@ LZW.decode = function(data, min_size)
   end
   local clear = 2 ^ min_size
   local stop = clear + 1
-  local dict, size = {}, clear + 2
+  local prefix, suffix, first = {}, {}, {}
   for i = 0, clear - 1 do
-    dict[i] = string.char(i)
+    suffix[i], first[i] = i, i
   end
+  local size = clear + 2
   local code_size = min_size + 1
+  local pow = POW2[code_size]
   local prev
-  local out = {}
-  local bitbuf, bitcount, pos = 0, 0, 1
-  local next_code = function()
-    while bitcount < code_size do
-      local b = data:byte(pos)
-      if not b then
-        return nil
-      end
-      pos = pos + 1
-      bitbuf = bitbuf + b * 2 ^ bitcount
-      bitcount = bitcount + 8
-    end
-    local code = bitbuf % 2 ^ code_size
-    bitbuf = math.floor(bitbuf / 2 ^ code_size)
-    bitcount = bitcount - code_size
-    return code
-  end
-  local steps = 0
+  local stack, top = {}, 0
+  local parts, buf, blen = {}, {}, 0
+  local byte, char = string.byte, string.char
+  local total = #data
+  local pos, bitbuf, bitcount = 1, 0, 0
+  local ck = 512
   while true do
-    steps = steps + 1
-    if steps % 512 == 0 then
-      Async.checkpoint()
-    end
-    local code = next_code()
-    if code == nil or code == stop then
+    if bitcount < code_size and pos > total then
       break
     end
-    if code == clear then
-      dict, size = {}, clear + 2
-      for i = 0, clear - 1 do
-        dict[i] = string.char(i)
+    while bitcount < code_size do
+      bitbuf = bitbuf + byte(data, pos) * POW2[bitcount]
+      pos = pos + 1
+      bitcount = bitcount + 8
+    end
+    local code = bitbuf % pow
+    bitbuf = (bitbuf - code) / pow
+    bitcount = bitcount - code_size
+    ck = ck - 1
+    if ck == 0 then
+      ck = 512
+      Async.checkpoint()
+    end
+    if code == stop then
+      break
+    elseif code == clear then
+      size = clear + 2
+      code_size = min_size + 1
+      pow = POW2[code_size]
+      prev = nil
+    elseif code < clear then
+      blen = blen + 1
+      buf[blen] = code
+      if blen == OUT_CHUNK then
+        parts[#parts + 1] = char(unpack(buf, 1, OUT_CHUNK))
+        blen = 0
       end
-      code_size, prev = min_size + 1, nil
-    else
-      local entry = dict[code]
-      if not entry and prev and code == size then
-        entry = prev .. prev:sub(1, 1)
-      end
-      if not entry then
-        break
-      end
-      out[#out + 1] = entry
       if prev and size < MAX_CODE then
-        dict[size] = prev .. entry:sub(1, 1)
+        prefix[size], suffix[size], first[size] = prev, code, first[prev]
         size = size + 1
-        if size == 2 ^ code_size and code_size < 12 then
+        if size == pow and code_size < 12 then
           code_size = code_size + 1
+          pow = POW2[code_size]
         end
       end
-      prev = entry
+      prev = code
+    elseif code < size then
+      top = 0
+      local c = code
+      while c >= clear do
+        top = top + 1
+        stack[top] = suffix[c]
+        c = prefix[c]
+      end
+      top = top + 1
+      stack[top] = c
+      for i = top, 1, -1 do
+        blen = blen + 1
+        buf[blen] = stack[i]
+        if blen == OUT_CHUNK then
+          parts[#parts + 1] = char(unpack(buf, 1, OUT_CHUNK))
+          blen = 0
+        end
+      end
+      if prev and size < MAX_CODE then
+        prefix[size], suffix[size], first[size] = prev, first[code], first[prev]
+        size = size + 1
+        if size == pow and code_size < 12 then
+          code_size = code_size + 1
+          pow = POW2[code_size]
+        end
+      end
+      prev = code
+    elseif code == size and prev then
+      prefix[size], suffix[size], first[size] = prev, first[prev], first[prev]
+      top = 0
+      local c = size
+      while c >= clear do
+        top = top + 1
+        stack[top] = suffix[c]
+        c = prefix[c]
+      end
+      top = top + 1
+      stack[top] = c
+      for i = top, 1, -1 do
+        blen = blen + 1
+        buf[blen] = stack[i]
+        if blen == OUT_CHUNK then
+          parts[#parts + 1] = char(unpack(buf, 1, OUT_CHUNK))
+          blen = 0
+        end
+      end
+      size = size + 1
+      if size == pow and code_size < 12 then
+        code_size = code_size + 1
+        pow = POW2[code_size]
+      end
+      prev = code
+    else
+      break
     end
   end
-  return table.concat(out)
+  if blen > 0 then
+    parts[#parts + 1] = char(unpack(buf, 1, blen))
+  end
+  return table.concat(parts)
 end
 
 return LZW

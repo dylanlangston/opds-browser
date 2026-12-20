@@ -10,32 +10,29 @@ local bound, current
 local queue, scheduled, active = {}, false, 0
 
 local function now()
-  if not bound then
+  local clock = bound and bound.clock
+  if not clock then
     return 0
   end
-  local ok, ms = pcall(function()
-    return bound.clock:millis()
-  end)
+  local ok, ms = pcall(clock.millis, clock)
   return ok and tonumber(ms) or 0
 end
 
 local function watch(method)
-  if not bound then
+  local task = bound and (bound.longtask or bound.watchdog)
+  if not task then
     return
   end
-  pcall(function()
-    local t = bound.longtask or bound.watchdog
-    if t then
-      t[method](t)
-    end
-  end)
+  local fn = task[method]
+  if fn then
+    pcall(fn, task)
+  end
 end
 
 local function extend()
-  if bound then
-    pcall(function()
-      bound.budget:extend()
-    end)
+  local budget = bound and bound.budget
+  if budget and budget.extend then
+    pcall(budget.extend, budget)
   end
 end
 

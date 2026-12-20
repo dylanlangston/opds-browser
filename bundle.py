@@ -3,10 +3,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 ORDER = [
-    'log', 'guard', 'xml', 'async', 'stream', 'async_seq', 'image/source', 'image', 'image/bmp',
+    'log', 'guard', 'xml', 'async', 'stream', 'async_seq', 'image/source', 'image/chars',
+    'image/checksum', 'image', 'image/bmp',
     'image/jpeg/meta',
-    'image/jpeg/bits', 'image/jpeg', 'image/png',
-    'image/gif/lzw', 'image/gif/blocks', 'image/gif', 'image/webp',
+    'image/jpeg/bits', 'image/jpeg/scan', 'image/jpeg', 'image/png',
+    'image/gif/lzw', 'image/gif/blocks', 'image/gif/rows', 'image/gif/walk', 'image/gif', 'image/webp',
     'image/vp8/bool', 'image/vp8/data', 'image/vp8/plane', 'image/vp8/submodes',
     'image/vp8/predict', 'image/vp8/transform', 'image/vp8/recon', 'image/vp8/header',
     'image/vp8/modes', 'image/vp8/tokens', 'image/vp8/decoder', 'image/codec',

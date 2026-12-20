@@ -6,22 +6,12 @@
 local Source = dofile('src/image/source.lua')
 local Meta = dofile('src/image/jpeg/meta.lua')
 local Bits = dofile('src/image/jpeg/bits.lua')
-local Async = dofile('src/async.lua')
+local Scan = dofile('src/image/jpeg/scan.lua')
 
 local JPEG = {}
 
 JPEG.MAX_PIXELS = 1048576
 JPEG.MAX_BLOCKS = 4 * JPEG.MAX_PIXELS
-
-local POW = Bits.POW
-
-local clamp = function(v)
-  v = math.floor(v + 0.5)
-  if v < 0 then
-    return 0
-  end
-  return v > 255 and 255 or v
-end
 
 JPEG.open = function(value, opts)
   opts = opts or {}
@@ -39,20 +29,32 @@ JPEG.open = function(value, opts)
       best, y_id, y_v = c.h * c.v, c.id, c.v
     end
   end
+  local cache = {}
+  local fast = function(t)
+    local f = cache[t]
+    if not f then
+      local sym, len = Bits.fast_table(t)
+      f = { sym, len }
+      cache[t] = f
+    end
+    return f[1], f[2]
+  end
   local tables = {}
   for i, sc in ipairs(scan.comps) do
     for _, c in ipairs(frame.comps) do
       if c.id == sc.id then
-        tables[i] = { comp = c, dc = meta.dc[sc.td], ac = meta.ac[sc.ta] }
+        tables[i] = { comp = c, dc_t = meta.dc[sc.td], ac_t = meta.ac[sc.ta] }
       end
     end
   end
   for _, t in ipairs(tables) do
-    if not t.dc or not t.ac or not meta.qt[t.comp.tq] then
+    if not t.dc_t or not t.ac_t or not meta.qt[t.comp.tq] then
       return nil, 'bad_tables'
     end
-    t.dc_sym, t.dc_len = Bits.fast_table(t.dc)
-    t.ac_sym, t.ac_len = Bits.fast_table(t.ac)
+    t.dc_sym, t.dc_len = fast(t.dc_t)
+    t.ac_sym, t.ac_len = fast(t.ac_t)
+    t.is_y = t.comp.id == y_id
+    t.q0 = meta.qt[t.comp.tq][1]
   end
   local out_w, out_h = math.ceil(frame.w / 8), math.ceil(frame.h / 8)
   if out_w * out_h > (opts.max_pixels or JPEG.MAX_PIXELS) then
@@ -63,103 +65,23 @@ JPEG.open = function(value, opts)
     or math.ceil(frame.w / (8 * max_h))
   local mcu_h = single and math.ceil(frame.h * tables[1].comp.v / (8 * max_v))
     or math.ceil(frame.h / (8 * max_v))
-  local rows_per_mcu = single and 1 or y_v
-
+  local plan = {
+    out_w = out_w,
+    out_h = out_h,
+    single = single,
+    mcu_w = mcu_w,
+    mcu_h = mcu_h,
+    rows_per_mcu = single and 1 or y_v,
+    tables = tables,
+    restart = meta.restart,
+    max_blocks = opts.max_blocks or JPEG.MAX_BLOCKS,
+    token = opts.token,
+    on_progress = opts.on_progress,
+  }
   local job = { width = out_w, height = out_h, format = 'jpeg' }
-
   job.run = function(self, emit)
-    local bits = Bits.new(src, scan.start)
-    local extend = function(v, n)
-      local half = POW[n - 1]
-      return v < half and v - 2 * half + 1 or v
-    end
-    local preds, count, blocks = {}, 0, 0
-    for my = 0, mcu_h - 1 do
-      if opts.token and opts.token.cancelled then
-        return nil, 'cancelled'
-      end
-      local rows = {}
-      for mx = 0, mcu_w - 1 do
-        if meta.restart > 0 and count > 0 and count % meta.restart == 0 then
-          bits:restart()
-          for i = 1, #preds do
-            preds[i] = 0
-          end
-        end
-        count = count + 1
-        for i, t in ipairs(tables) do
-          local comp = t.comp
-          local bh = single and 1 or comp.h
-          local bv = single and 1 or comp.v
-          for by = 0, bv - 1 do
-            for bx = 0, bh - 1 do
-              blocks = blocks + 1
-              if blocks > (opts.max_blocks or JPEG.MAX_BLOCKS) then
-                return nil, 'too_large'
-              end
-              if blocks % 32 == 0 then
-                Async.checkpoint()
-                if opts.token and opts.token.cancelled then
-                  return nil, 'cancelled'
-                end
-              end
-              local s = bits:symbol(t.dc_sym, t.dc_len, t.dc)
-              local diff = s > 0 and extend(bits:receive(s), s) or 0
-              preds[i] = (preds[i] or 0) + diff
-              if comp.id == y_id then
-                local px = single and mx or mx * comp.h + bx
-                local py = single and my or my * comp.v + by
-                if px < out_w and py < out_h then
-                  local row = rows[py]
-                  if not row then
-                    row = {}
-                    rows[py] = row
-                  end
-                  row[px + 1] = clamp(preds[i] * meta.qt[comp.tq][1] / 8 + 128)
-                end
-              end
-              local k = 1
-              while k < 64 do
-                local rs = bits:symbol(t.ac_sym, t.ac_len, t.ac)
-                local r, size = math.floor(rs / 16), rs % 16
-                if size == 0 then
-                  if r == 15 then
-                    k = k + 16
-                  else
-                    break
-                  end
-                else
-                  k = k + r
-                  bits:drop(size)
-                  k = k + 1
-                end
-              end
-            end
-          end
-        end
-      end
-      for r = 0, rows_per_mcu - 1 do
-        local py = my * rows_per_mcu + r
-        if py < out_h then
-          local row = rows[py]
-          local parts = {}
-          for px = 1, out_w do
-            parts[px] = string.char(row and row[px] or 128)
-          end
-          local ok, emit_err = emit(table.concat(parts), py)
-          if ok == false then
-            return nil, emit_err
-          end
-        end
-      end
-      Async.checkpoint()
-      if opts.on_progress then
-        pcall(opts.on_progress, (my + 1) / mcu_h)
-      end
-    end
-    return true
+    return Scan.run(src, scan.start, plan, emit)
   end
-
   return job
 end
 

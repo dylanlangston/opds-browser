@@ -1,141 +1,177 @@
-local Plane = dofile('src/image/vp8/plane.lua')
+-- 4x4 luma intra prediction over row-table planes.
+-- R[base] is the above row and R[base+1..4] are the four output rows.
+-- Averages use precomputed integer tables so the inner math stays exact and
+-- branch-light; the optional residual is added after clamping the prediction.
+
+local Chars = dofile('src/image/chars.lua')
 
 local Sub = {}
 
-local get, put = Plane.get, Plane.put
-
-local avg2 = function(a, b)
-  return math.floor((a + b + 1) / 2)
+local CHAR = Chars.byte
+local byte, floor = string.byte, math.floor
+local A2, A4 = {}, {}
+for s = 0, 510 do
+  A2[s + 1] = CHAR[floor((s + 1) / 2)]
 end
-
-local avg3 = function(a, b, c)
-  return math.floor((a + b + b + c + 2) / 4)
+for s = 0, 1020 do
+  A4[s + 1] = CHAR[floor((s + 2) / 4)]
 end
+A2, A4 = table.concat(A2), table.concat(A4)
 
-local clamp = function(v)
-  if v < 0 then
-    return 0
-  elseif v > 255 then
-    return 255
-  end
-  return v
-end
+local OUT = {}
 
--- 4x4 luma intra prediction. A is the above row (A[-1] is above-left),
--- L is the left column (L[-1] is above-left too). Modes follow the VP8
--- enum: 0 DC, 1 TM, 2 VE, 3 HE, 4 LD, 5 RD, 6 VR, 7 VL, 8 HD, 9 HU.
-Sub.predict = function(P, x0, y0, mode)
-  local A, L, o = {}, {}, {}
-  A[-1] = get(P, x0 - 1, y0 - 1)
-  L[-1] = A[-1]
-  for i = 0, 7 do
-    A[i] = get(P, x0 + i, y0 - 1)
-  end
-  for i = 0, 3 do
-    L[i] = get(P, x0 - 1, y0 + i)
-  end
-  local row = function(y, a, b, c, d)
-    o[y * 4], o[y * 4 + 1], o[y * 4 + 2], o[y * 4 + 3] = a, b, c, d
-  end
+local predict_rows
+
+predict_rows = function(R, base, x0, mode, res)
+  local above = R[base]
+  local cx = x0 + 2
+  local lx = x0 + 1
+  local am = above[lx]
+  local a0, a1, a2, a3 = above[cx], above[cx + 1], above[cx + 2], above[cx + 3]
+  local a4, a5, a6, a7 = above[cx + 4], above[cx + 5], above[cx + 6], above[cx + 7]
+  local c1, c2, c3, c4 = R[base + 1], R[base + 2], R[base + 3], R[base + 4]
+  local l0, l1, l2, l3 = c1[lx], c2[lx], c3[lx], c4[lx]
+  local o = OUT
   if mode == 0 then
-    local v = 4
-    for i = 0, 3 do
-      v = v + A[i] + L[i]
-    end
-    v = math.floor(v / 8)
-    for i = 0, 15 do
+    local v = floor((4 + a0 + a1 + a2 + a3 + l0 + l1 + l2 + l3) / 8)
+    for i = 1, 16 do
       o[i] = v
     end
   elseif mode == 1 then
-    for y = 0, 3 do
-      row(
-        y,
-        clamp(L[y] + A[0] - A[-1]),
-        clamp(L[y] + A[1] - A[-1]),
-        clamp(L[y] + A[2] - A[-1]),
-        clamp(L[y] + A[3] - A[-1])
-      )
+    local a = am
+    for y = 1, 4 do
+      local l = R[base + y][lx]
+      local k = (y - 1) * 4
+      o[k + 1] = l + a0 - a
+      o[k + 2] = l + a1 - a
+      o[k + 3] = l + a2 - a
+      o[k + 4] = l + a3 - a
     end
   elseif mode == 2 then
-    local v = {}
-    for i = 0, 3 do
-      v[i] = avg3(A[i - 1], A[i], A[i + 1])
-    end
+    local p0 = byte(A4, am + 2 * a0 + a1 + 1)
+    local p1 = byte(A4, a0 + 2 * a1 + a2 + 1)
+    local p2 = byte(A4, a1 + 2 * a2 + a3 + 1)
+    local p3 = byte(A4, a2 + 2 * a3 + a4 + 1)
     for y = 0, 3 do
-      row(y, v[0], v[1], v[2], v[3])
+      local k = y * 4
+      o[k + 1], o[k + 2], o[k + 3], o[k + 4] = p0, p1, p2, p3
     end
   elseif mode == 3 then
-    for y = 0, 3 do
-      local v = y < 3 and avg3(L[y - 1], L[y], L[y + 1]) or avg3(L[2], L[3], L[3])
-      row(y, v, v, v, v)
-    end
+    local p0 = byte(A4, am + 2 * l0 + l1 + 1)
+    local p1 = byte(A4, l0 + 2 * l1 + l2 + 1)
+    local p2 = byte(A4, l1 + 2 * l2 + l3 + 1)
+    local p3 = byte(A4, l2 + 2 * l3 + l3 + 1)
+    o[1], o[2], o[3], o[4] = p0, p0, p0, p0
+    o[5], o[6], o[7], o[8] = p1, p1, p1, p1
+    o[9], o[10], o[11], o[12] = p2, p2, p2, p2
+    o[13], o[14], o[15], o[16] = p3, p3, p3, p3
   elseif mode == 4 then
-    local p = {}
-    for i = 0, 5 do
-      p[i] = avg3(A[i], A[i + 1], A[i + 2])
-    end
-    p[6] = avg3(A[6], A[7], A[7])
-    row(0, p[0], p[1], p[2], p[3])
-    row(1, p[1], p[2], p[3], p[4])
-    row(2, p[2], p[3], p[4], p[5])
-    row(3, p[3], p[4], p[5], p[6])
+    local p0 = byte(A4, a0 + 2 * a1 + a2 + 1)
+    local p1 = byte(A4, a1 + 2 * a2 + a3 + 1)
+    local p2 = byte(A4, a2 + 2 * a3 + a4 + 1)
+    local p3 = byte(A4, a3 + 2 * a4 + a5 + 1)
+    local p4 = byte(A4, a4 + 2 * a5 + a6 + 1)
+    local p5 = byte(A4, a5 + 2 * a6 + a7 + 1)
+    local p6 = byte(A4, a6 + 3 * a7 + 1)
+    o[1], o[2], o[3], o[4] = p0, p1, p2, p3
+    o[5], o[6], o[7], o[8] = p1, p2, p3, p4
+    o[9], o[10], o[11], o[12] = p2, p3, p4, p5
+    o[13], o[14], o[15], o[16] = p3, p4, p5, p6
   elseif mode == 5 then
-    local p0 = avg3(L[0], A[-1], A[0])
-    local p1 = avg3(A[-1], A[0], A[1])
-    local p2 = avg3(A[0], A[1], A[2])
-    local p3 = avg3(A[1], A[2], A[3])
-    local p4 = avg3(L[1], L[0], A[-1])
-    local p5 = avg3(L[2], L[1], L[0])
-    local p6 = avg3(L[3], L[2], L[1])
-    row(0, p0, p1, p2, p3)
-    row(1, p4, p0, p1, p2)
-    row(2, p5, p4, p0, p1)
-    row(3, p6, p5, p4, p0)
+    local p0 = byte(A4, l0 + 2 * am + a0 + 1)
+    local p1 = byte(A4, am + 2 * a0 + a1 + 1)
+    local p2 = byte(A4, a0 + 2 * a1 + a2 + 1)
+    local p3 = byte(A4, a1 + 2 * a2 + a3 + 1)
+    local p4 = byte(A4, l1 + 2 * l0 + am + 1)
+    local p5 = byte(A4, l2 + 2 * l1 + l0 + 1)
+    local p6 = byte(A4, l3 + 2 * l2 + l1 + 1)
+    o[1], o[2], o[3], o[4] = p0, p1, p2, p3
+    o[5], o[6], o[7], o[8] = p4, p0, p1, p2
+    o[9], o[10], o[11], o[12] = p5, p4, p0, p1
+    o[13], o[14], o[15], o[16] = p6, p5, p4, p0
   elseif mode == 6 then
-    local r0 = {}
-    local r1 = {}
-    for i = 0, 3 do
-      r0[i] = avg2(A[i - 1], A[i])
-      r1[i] = avg3(A[i - 1], A[i], A[i + 1])
-    end
-    row(1, avg3(L[0], A[-1], A[0]), r1[0], r1[1], r1[2])
-    row(0, r0[0], r0[1], r0[2], r0[3])
-    row(2, avg3(L[1], L[0], A[-1]), r0[0], r0[1], r0[2])
-    row(3, avg3(L[2], L[1], L[0]), avg3(L[0], A[-1], A[0]), r1[0], r1[1])
+    local r0 = byte(A2, am + a0 + 1)
+    local r1 = byte(A2, a0 + a1 + 1)
+    local r2 = byte(A2, a1 + a2 + 1)
+    local r3 = byte(A2, a2 + a3 + 1)
+    local s0 = byte(A4, am + 2 * a0 + a1 + 1)
+    local s1 = byte(A4, a0 + 2 * a1 + a2 + 1)
+    local s2 = byte(A4, a1 + 2 * a2 + a3 + 1)
+    local s3 = byte(A4, a2 + 2 * a3 + a4 + 1)
+    local u0 = byte(A4, l0 + 2 * am + a0 + 1)
+    local u1 = byte(A4, l1 + 2 * l0 + am + 1)
+    local u2 = byte(A4, l2 + 2 * l1 + l0 + 1)
+    o[1], o[2], o[3], o[4] = r0, r1, r2, r3
+    o[5], o[6], o[7], o[8] = u0, s0, s1, s2
+    o[9], o[10], o[11], o[12] = u1, r0, r1, r2
+    o[13], o[14], o[15], o[16] = u2, u0, s0, s1
   elseif mode == 7 then
-    local r0 = {}
-    local r1 = {}
-    for i = 0, 3 do
-      r0[i] = avg2(A[i], A[i + 1])
-      r1[i] = avg3(A[i], A[i + 1], A[i + 2])
-    end
-    row(0, r0[0], r0[1], r0[2], r0[3])
-    row(1, r1[0], r1[1], r1[2], r1[3])
-    row(2, r0[1], r0[2], r0[3], avg3(A[4], A[5], A[6]))
-    row(3, r1[1], r1[2], r1[3], avg3(A[5], A[6], A[7]))
+    local r0 = byte(A2, a0 + a1 + 1)
+    local r1 = byte(A2, a1 + a2 + 1)
+    local r2 = byte(A2, a2 + a3 + 1)
+    local r3 = byte(A2, a3 + a4 + 1)
+    local s0 = byte(A4, a0 + 2 * a1 + a2 + 1)
+    local s1 = byte(A4, a1 + 2 * a2 + a3 + 1)
+    local s2 = byte(A4, a2 + 2 * a3 + a4 + 1)
+    local s3 = byte(A4, a3 + 2 * a4 + a5 + 1)
+    o[1], o[2], o[3], o[4] = r0, r1, r2, r3
+    o[5], o[6], o[7], o[8] = s0, s1, s2, s3
+    o[9], o[10], o[11], o[12] = r1, r2, r3, byte(A4, a4 + 2 * a5 + a6 + 1)
+    o[13], o[14], o[15], o[16] = s1, s2, s3, byte(A4, a5 + 2 * a6 + a7 + 1)
   elseif mode == 8 then
-    local p = {}
-    p[0], p[1] = avg2(L[0], A[-1]), avg3(L[0], A[-1], A[0])
-    p[2], p[3] = avg3(A[-1], A[0], A[1]), avg3(A[0], A[1], A[2])
-    p[4], p[5] = avg2(L[1], L[0]), avg3(L[1], L[0], A[-1])
-    p[6], p[7] = avg2(L[2], L[1]), avg3(L[2], L[1], L[0])
-    p[8], p[9] = avg2(L[3], L[2]), avg3(L[3], L[2], L[1])
-    row(0, p[0], p[1], p[2], p[3])
-    row(1, p[4], p[5], p[0], p[1])
-    row(2, p[6], p[7], p[4], p[5])
-    row(3, p[8], p[9], p[6], p[7])
+    local p0 = byte(A2, l0 + am + 1)
+    local p1 = byte(A4, l0 + 2 * am + a0 + 1)
+    local p2 = byte(A4, am + 2 * a0 + a1 + 1)
+    local p3 = byte(A4, a0 + 2 * a1 + a2 + 1)
+    local p4 = byte(A2, l1 + l0 + 1)
+    local p5 = byte(A4, l1 + 2 * l0 + am + 1)
+    local p6 = byte(A2, l2 + l1 + 1)
+    local p7 = byte(A4, l2 + 2 * l1 + l0 + 1)
+    local p8 = byte(A2, l3 + l2 + 1)
+    local p9 = byte(A4, l3 + 2 * l2 + l1 + 1)
+    o[1], o[2], o[3], o[4] = p0, p1, p2, p3
+    o[5], o[6], o[7], o[8] = p4, p5, p0, p1
+    o[9], o[10], o[11], o[12] = p6, p7, p4, p5
+    o[13], o[14], o[15], o[16] = p8, p9, p6, p7
   else
-    local l0, l1, l2, l3 = L[0], L[1], L[2], L[3]
-    row(0, avg2(l0, l1), avg3(l0, l1, l2), avg2(l1, l2), avg3(l1, l2, l3))
-    row(1, avg2(l1, l2), avg3(l1, l2, l3), avg2(l2, l3), avg3(l2, l3, l3))
-    row(2, avg2(l2, l3), avg3(l2, l3, l3), l3, l3)
-    row(3, l3, l3, l3, l3)
+    local h0 = byte(A2, l0 + l1 + 1)
+    local h1 = byte(A4, l0 + 2 * l1 + l2 + 1)
+    local h2 = byte(A2, l1 + l2 + 1)
+    local h3 = byte(A4, l1 + 2 * l2 + l3 + 1)
+    local h4 = byte(A2, l2 + l3 + 1)
+    local h5 = byte(A4, l2 + 3 * l3 + 1)
+    o[1], o[2], o[3], o[4] = h0, h1, h2, h3
+    o[5], o[6], o[7], o[8] = h2, h3, h4, h5
+    o[9], o[10], o[11], o[12] = h4, h5, l3, l3
+    o[13], o[14], o[15], o[16] = l3, l3, l3, l3
   end
   for y = 0, 3 do
+    local row = R[base + 1 + y]
+    local k = y * 4
     for x = 0, 3 do
-      put(P, x0 + x, y0 + y, o[y * 4 + x])
+      local p = o[k + x + 1]
+      if p < 0 then
+        p = 0
+      elseif p > 255 then
+        p = 255
+      end
+      if res then
+        p = p + res[k + x + 1]
+        if p < 0 then
+          p = 0
+        elseif p > 255 then
+          p = 255
+        end
+      end
+      row[cx + x] = p
     end
   end
+end
+
+Sub.predict_rows = predict_rows
+
+Sub.predict = function(P, x0, y0, mode)
+  predict_rows(P.rows, y0, x0, mode, nil)
 end
 
 return Sub

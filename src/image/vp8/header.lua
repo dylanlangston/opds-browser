@@ -5,6 +5,9 @@ local Header = {}
 
 Header.MAX_MB_SEGMENTS = 4
 
+local get, bit, uint, maybe_int = Bool.get, Bool.bit, Bool.uint, Bool.maybe_int
+local byte = string.byte
+
 local clamp_q = function(q)
   return q < 0 and 0 or (q > 127 and 127 or q)
 end
@@ -49,41 +52,41 @@ Header.parse = function(data)
     return nil, 'bad_size'
   end
   local bool = Bool.new(data, 11, part0)
-  local color_space = bool:bit()
-  local clamping_type = bool:bit()
+  local color_space = bit(bool)
+  local clamping_type = bit(bool)
   local seg =
-    { enabled = bool:bit() == 1, quant = { 0, 0, 0, 0 }, lf = { 0, 0, 0, 0 }, tree = { 255, 255, 255 } }
+    { enabled = bit(bool) == 1, quant = { 0, 0, 0, 0 }, lf = { 0, 0, 0, 0 }, tree = { 255, 255, 255 } }
   if seg.enabled then
-    local update_map, update_data = bool:bit(), bool:bit()
+    local update_map, update_data = bit(bool), bit(bool)
     seg.update_map, seg.update_data = update_map == 1, update_data == 1
     if update_data == 1 then
-      seg.abs = bool:bit() == 1
+      seg.abs = bit(bool) == 1
       for i = 1, Header.MAX_MB_SEGMENTS do
-        seg.quant[i] = bool:maybe_int(7)
+        seg.quant[i] = maybe_int(bool, 7)
       end
       for i = 1, Header.MAX_MB_SEGMENTS do
-        seg.lf[i] = bool:maybe_int(6)
+        seg.lf[i] = maybe_int(bool, 6)
       end
     end
     if update_map == 1 then
       for i = 1, 3 do
-        if bool:bit() == 1 then
-          seg.tree[i] = bool:uint(8)
+        if bit(bool) == 1 then
+          seg.tree[i] = uint(bool, 8)
         else
           seg.tree[i] = 255
         end
       end
     end
   end
-  bool:bit()
-  local lf = { level = bool:uint(6) }
-  bool:uint(3)
-  if bool:bit() == 1 and bool:bit() == 1 then
+  bit(bool)
+  local lf = { level = uint(bool, 6) }
+  uint(bool, 3)
+  if bit(bool) == 1 and bit(bool) == 1 then
     for _ = 1, 8 do
-      bool:maybe_int(6)
+      maybe_int(bool, 6)
     end
   end
-  local parts = 2 ^ bool:uint(2)
+  local parts = 2 ^ uint(bool, 2)
   local sizes_at = 11 + part0
   local available = size - sizes_at + 1
   if available < 3 * (parts - 1) then
@@ -108,24 +111,24 @@ Header.parse = function(data)
     at = at + sizes[i]
   end
   local q = {
-    index = bool:uint(7),
-    y1_dc = bool:maybe_int(4),
-    y2_dc = bool:maybe_int(4),
-    y2_ac = bool:maybe_int(4),
-    uv_dc = bool:maybe_int(4),
-    uv_ac = bool:maybe_int(4),
+    index = uint(bool, 7),
+    y1_dc = maybe_int(bool, 4),
+    y2_dc = maybe_int(bool, 4),
+    y2_ac = maybe_int(bool, 4),
+    uv_dc = maybe_int(bool, 4),
+    uv_ac = maybe_int(bool, 4),
   }
-  bool:bit()
+  bit(bool)
   local coeff = {}
   for i = 1, 1056 do
     coeff[i] = Data.COEFF_DEFAULT:byte(i)
   end
   for n = 1, 1056 do
-    if bool:get(Data.COEFF_UPDATE:byte(n)) == 1 then
-      coeff[n] = bool:uint(8)
+    if get(bool, byte(Data.COEFF_UPDATE, n)) == 1 then
+      coeff[n] = uint(bool, 8)
     end
   end
-  local skip_enabled = bool:bit()
+  local skip_enabled = bit(bool)
   return {
     width = w,
     height = h,
@@ -138,7 +141,7 @@ Header.parse = function(data)
     segments = seg,
     factors = factors(seg, q),
     coeff = coeff,
-    skip = { enabled = skip_enabled == 1, prob = skip_enabled == 1 and bool:uint(8) or 0 },
+    skip = { enabled = skip_enabled == 1, prob = skip_enabled == 1 and uint(bool, 8) or 0 },
     filter_level = lf.level,
   }
 end

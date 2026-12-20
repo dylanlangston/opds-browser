@@ -1,77 +1,23 @@
 -- Minimal grayscale PNG writer.
 -- The zlib stream uses stored (uncompressed) deflate blocks, so no compressor
--- is needed. CRC32 and Adler32 are split into two 16-bit halves so all
--- arithmetic stays exact on 32-bit and 64-bit Lua (no bitwise operators).
+-- is needed. CRC32 and Adler32 live in checksum.lua and keep exact arithmetic
+-- on 32-bit and 64-bit Lua without bitwise operators.
+
+local Chars = dofile('src/image/chars.lua')
+local Checksum = dofile('src/image/checksum.lua')
+local Async = dofile('src/async.lua')
 
 local PNG = {}
 
 local SIGNATURE = '\137PNG\r\n\26\n'
-
-local XOR4 = {}
-for a = 0, 15 do
-  XOR4[a] = {}
-  for b = 0, 15 do
-    local x, y, r, place = a, b, 0, 1
-    for _ = 1, 4 do
-      if x % 2 ~= y % 2 then
-        r = r + place
-      end
-      x, y, place = math.floor(x / 2), math.floor(y / 2), place * 2
-    end
-    XOR4[a][b] = r
-  end
-end
-
-local xor8 = function(a, b)
-  return XOR4[a % 16][b % 16] + 16 * XOR4[math.floor(a / 16)][math.floor(b / 16)]
-end
-
-local xor16 = function(a, b)
-  return xor8(a % 256, b % 256) + 256 * xor8(math.floor(a / 256), math.floor(b / 256))
-end
-
-local CRC_HI, CRC_LO = {}, {}
-for n = 0, 255 do
-  local hi, lo = 0, n
-  for _ = 1, 8 do
-    local low = lo % 2
-    hi, lo = math.floor(hi / 2), math.floor(lo / 2) + (hi % 2) * 32768
-    if low == 1 then
-      hi, lo = xor16(hi, 60856), xor16(lo, 33568)
-    end
-  end
-  CRC_HI[n], CRC_LO[n] = hi, lo
-end
-
-local crc_hi, crc_lo = 65535, 65535
-
-local crc_reset = function()
-  crc_hi, crc_lo = 65535, 65535
-end
-
-local crc_feed = function(s)
-  for i = 1, #s do
-    local idx = xor8(crc_lo % 256, s:byte(i))
-    local nhi = math.floor(crc_hi / 256)
-    local nlo = (crc_hi % 256) * 256 + math.floor(crc_lo / 256)
-    crc_hi, crc_lo = xor16(nhi, CRC_HI[idx]), xor16(nlo, CRC_LO[idx])
-  end
-end
-
-local crc_end = function()
-  return xor16(crc_hi, 65535), xor16(crc_lo, 65535)
-end
+local CHAR = Chars.byte
 
 local u32 = function(hi, lo)
-  return string.char(math.floor(hi / 256), hi % 256, math.floor(lo / 256), lo % 256)
+  return CHAR[math.floor(hi / 256)] .. CHAR[hi % 256] .. CHAR[math.floor(lo / 256)] .. CHAR[lo % 256]
 end
 
-local chunk = function(kind, data)
-  crc_reset()
-  crc_feed(kind)
-  crc_feed(data)
-  local hi, lo = crc_end()
-  return u32(0, #data) .. kind .. data .. u32(hi, lo)
+local function chunk(kind, data)
+  return u32(0, #data) .. kind .. data .. Checksum.crc(kind, data)
 end
 
 local sink_write = function(sink, data)
@@ -119,29 +65,18 @@ PNG.encoder = function(sink, w, h, opts)
     end
   end
 
-  local function block(data, final)
-    local len = #data
-    local head = string.char(
-      final and 1 or 0,
-      len % 256,
-      math.floor(len / 256) % 256,
-      255 - len % 256,
-      255 - math.floor(len / 256) % 256
-    )
-    local a, b = encoder.a, encoder.b
-    for i = 1, len do
-      a = (a + data:byte(i)) % 65521
-      b = (b + a) % 65521
-    end
-    encoder.a, encoder.b = a, b
-    return head .. data
-  end
-
   local function flush(final)
     ensure_started()
     local data = table.concat(encoder.raw)
     encoder.raw, encoder.raw_len = {}, 0
-    local idat = block(data, final)
+    local len = #data
+    local head = CHAR[final and 1 or 0]
+      .. CHAR[len % 256]
+      .. CHAR[math.floor(len / 256) % 256]
+      .. CHAR[255 - len % 256]
+      .. CHAR[255 - math.floor(len / 256) % 256]
+    encoder.a, encoder.b = Checksum.adler_feed(encoder.a, encoder.b, data)
+    local idat = head .. data
     if encoder.first_idat then
       encoder.first_idat = false
       idat = '\120\1' .. idat
@@ -150,6 +85,7 @@ PNG.encoder = function(sink, w, h, opts)
       idat = idat .. u32(encoder.b, encoder.a)
     end
     sink_write(sink, chunk('IDAT', idat))
+    Async.checkpoint()
   end
 
   encoder.row = function(_, row)
@@ -157,7 +93,9 @@ PNG.encoder = function(sink, w, h, opts)
     if #row ~= w then
       return nil, 'row_size'
     end
-    encoder.raw[#encoder.raw + 1] = '\0' .. row
+    local raw = encoder.raw
+    raw[#raw + 1] = '\0'
+    raw[#raw + 1] = row
     encoder.raw_len = encoder.raw_len + w + 1
     encoder.rows = encoder.rows + 1
     if encoder.raw_len >= FLUSH_BYTES then
