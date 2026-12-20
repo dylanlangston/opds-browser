@@ -5,8 +5,9 @@ local PackStore = dofile('src/packstore.lua')
 
 local Covercache = {}
 
-Covercache.MAX_ENTRIES = 8192
+Covercache.MAX_ENTRIES = 2048
 Covercache.MAX_BYTES = 32 * 1024 * 1024
+Covercache.MAX_RECORD = 262144
 Covercache.MAX_TOTAL_FILES = 480
 Covercache.MAX_TOTAL_BYTES = 120 * 1024 * 1024
 Covercache.INDEX = 'cpack.idx'
@@ -59,6 +60,7 @@ local get_store = function()
     max_total_bytes = Covercache.MAX_TOTAL_BYTES,
     compact_min = Covercache.COMPACT_MIN,
     compact_pct = Covercache.COMPACT_PCT,
+    max_record = Covercache.MAX_RECORD,
   })
   return store
 end
@@ -107,7 +109,14 @@ Covercache.sweep = function()
     local n = type(entry) == 'table' and entry.name or entry
     if
       type(n) == 'string'
-      and (n:match('^feed%d+%.tmp$') or n == 'cover.tmp' or n:match('^o%d+%.tmp$') or n:match('^s%d+%.tmp$'))
+      and (
+        n:match('^feed%d+%.tmp$')
+        or n == 'cover.tmp'
+        or n == 'search.tmp'
+        or n:match('^o%d+%.tmp$')
+        or n:match('^s%d+%.tmp$')
+        or n:match('^k%d+%.tmp$')
+      )
     then
       pcall(function()
         S.ctx.files:remove(n)

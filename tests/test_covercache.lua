@@ -38,9 +38,12 @@ local files = {
 }
 S.ctx = { files = files }
 
+local default_covercache = dofile('src/viewmodels/covercache.lua')
+eq(default_covercache.MAX_ENTRIES, 2048, 'default entry cap matches docs')
+
 local function fresh(overrides)
   local C = dofile('src/viewmodels/covercache.lua')
-  C.MAX_ENTRIES = 8192
+  C.MAX_ENTRIES = 2048
   C.MAX_BYTES = 1024
   C.MAX_TOTAL_FILES = 480
   C.MAX_TOTAL_BYTES = 120 * 1024 * 1024
@@ -115,10 +118,13 @@ store['feed22.tmp'] = 'x'
 store['cover.tmp'] = 'x'
 store['o7.tmp'] = 'x'
 store['s2.tmp'] = 'x'
+store['k3.tmp'] = 'x'
+store['search.tmp'] = 'x'
 store['user.txt'] = 'keep'
 local removed = C4.sweep()
-eq(removed, 5, 'sweep removes stale temp files')
+eq(removed, 7, 'sweep removes stale temp files')
 check(store['feed1.tmp'] == nil and store['s2.tmp'] == nil, 'temps are gone')
+check(store['k3.tmp'] == nil and store['search.tmp'] == nil, 'cover and search temps are swept')
 eq(store['user.txt'], 'keep', 'user files are untouched')
 check(store['pack1.bin'] ~= nil or store['pack2.bin'] ~= nil, 'pack files are untouched by the sweep')
 
@@ -149,14 +155,17 @@ S.ctx = { files = files }
 store = quota_store
 files.list = function(_)
   local out = {}
-  for n in pairs(quota_store) do
+  for n in pairs(store) do
     out[#out + 1] = n
   end
+  table.sort(out)
   return out
 end
 local C6 = fresh({ MAX_TOTAL_FILES = 3, COMPACT_MIN = 1, COMPACT_PCT = 1 })
 C6.save('q', 'hello')
 eq(C6.count(), 0, 'the quota guard evicts cached covers when the folder is crowded')
+check(store['pack1.bin'] == nil, 'quota compaction removes the emptied pack')
+check(store['u1'] == 'a' and store['u2'] == 'b', 'unrelated files survive quota compaction')
 
 local C7 = fresh({ MAX_BYTES = 1024 })
 C7.save('clear1', 'data')
@@ -179,3 +188,42 @@ many.flush()
 local many2 = fresh({ MAX_ENTRIES = 2048, MAX_BYTES = 1000000 })
 eq(many2.count(), 200, 'sorted flat index reloads')
 eq(many2.load('key0150'), '00150', 'binary search works after reload')
+
+store = {
+  ['pack1.bin'] = 'xx',
+  ['cpack.idx'] = 'CPK1 1 0\n',
+  u1 = 'a',
+  u2 = 'b',
+  u3 = 'c',
+  u4 = 'd',
+}
+local Cq = fresh({ MAX_TOTAL_FILES = 3, COMPACT_MIN = 1000, COMPACT_PCT = 1 })
+check(Cq.save('keep', 'hello'), 'save while unrelated files already exceed the quota')
+eq(Cq.count(), 1, 'the cache is not wiped when unrelated files own the quota overage')
+
+store = {}
+local Ct = fresh({ MAX_ENTRIES = 10 })
+eq(Ct.touch('ghost', 4), nil, 'touching a missing key is refused')
+eq(Ct.load('ghost'), nil, 'touching a missing key does not fabricate a record')
+
+local Cr = fresh({ MAX_ENTRIES = 10, MAX_RECORD = 10 })
+local rsaved, rerr = Cr.save('big', '12345678901')
+eq(rsaved, nil, 'oversized record is refused')
+eq(rerr, 'too_large', 'oversized record reports too_large')
+eq(Cr.load('big'), nil, 'oversized record is not stored')
+local rw = Cr.writer('big')
+local rok, rwerr = rw:write('12345678901')
+eq(rok, nil, 'oversized writer chunk is refused')
+eq(rwerr, 'too_large', 'oversized writer reports too_large')
+
+store = {}
+local real_write = files.write
+files.write = function()
+  return nil, 'disk full'
+end
+local Cf = fresh({ MAX_ENTRIES = 10 })
+local fsaved, ferr = Cf.save('fail', 'data')
+eq(fsaved, nil, 'host write failure is not reported as success')
+eq(ferr, 'write_failed', 'host write failure reports write_failed')
+eq(Cf.count(), 0, 'failed write leaves no index entry')
+files.write = real_write

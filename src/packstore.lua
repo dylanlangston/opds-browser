@@ -11,23 +11,28 @@ local Store = {}
 Store.__index = Store
 
 local function chunked_write(files, name, data)
-  local ok = pcall(function()
-    local at, fresh = 1, true
-    while at <= #data do
-      local part = data:sub(at, math.min(#data, at + 32767))
+  local at, fresh = 1, true
+  if #data == 0 then
+    local ok, res = pcall(function()
+      return files:write(name, '')
+    end)
+    return ok and res ~= false and res ~= nil
+  end
+  while at <= #data do
+    local part = data:sub(at, math.min(#data, at + 32767))
+    local ok, res = pcall(function()
       if fresh then
-        fresh = false
-        files:write(name, part)
-      else
-        files:append(name, part)
+        return files:write(name, part)
       end
-      at = at + #part
+      return files:append(name, part)
+    end)
+    if not ok or res == false or res == nil then
+      return false
     end
-    if #data == 0 then
-      files:write(name, '')
-    end
-  end)
-  return ok
+    fresh = false
+    at = at + #part
+  end
+  return true
 end
 
 local function read_range(ctx, name, offset, len)
@@ -91,14 +96,9 @@ local function parse_index(text)
   if not text then
     return nil
   end
-  local lines = {}
-  for line in text:gmatch('[^\n]+') do
-    lines[#lines + 1] = line
-  end
-  if #lines == 0 then
-    return nil
-  end
-  local g, s = lines[1]:match('^CPK1 (%d+) (%d+)$')
+  local nl = text:find('\n', 1, true)
+  local head = nl and text:sub(1, nl - 1) or text
+  local g, s = head:match('^CPK1 (%d+) (%d+)$')
   if not g then
     return nil
   end
@@ -108,8 +108,8 @@ local function parse_index(text)
   end
   local keys, offsets, lengths, stamps = {}, {}, {}, {}
   local prev
-  for i = 2, #lines do
-    local key, off, len, st = lines[i]:match('^(%S+) (%d+) (%d+) (%d+)$')
+  for line in nl and text:sub(nl + 1):gmatch('[^\n]+') or '' do
+    local key, off, len, st = line:match('^(%S+) (%d+) (%d+) (%d+)$')
     if not key then
       return nil
     end
@@ -140,6 +140,7 @@ PackStore.new = function(ctx, opts)
   self.max_total_bytes = opts.max_total_bytes or 120 * 1024 * 1024
   self.compact_min = opts.compact_min or 262144
   self.compact_pct = opts.compact_pct or 40
+  self.max_record = opts.max_record or 1048576
   self.index = nil
   self.dirty = false
   return self
@@ -231,17 +232,17 @@ end
 
 function Store:touch(key, size)
   self:ensure()
-  self.index.stamp = self.index.stamp + 1
   local pos = self:find(key)
-  if pos then
-    self.index.stamps[pos] = self.index.stamp
-    if size then
-      self.index.lengths[pos] = size
-    end
-  else
-    self:put(key, 0, size or 0, self.index.stamp)
+  if not pos then
+    return nil
+  end
+  self.index.stamp = self.index.stamp + 1
+  self.index.stamps[pos] = self.index.stamp
+  if size then
+    self.index.lengths[pos] = size
   end
   self.dirty = true
+  return true
 end
 
 local function open_append(store, gen)
@@ -265,7 +266,6 @@ local function open_append(store, gen)
     me.parts, me.len = {}, 0
     local ok, res
     if me.fresh then
-      me.fresh = false
       ok, res = pcall(function()
         return files:write(me.pack, data)
       end)
@@ -274,9 +274,10 @@ local function open_append(store, gen)
         return files:append(me.pack, data)
       end)
     end
-    if not ok or res == false then
+    if not ok or res == false or res == nil then
       return nil, 'write_failed'
     end
+    me.fresh = false
     me.written = me.written + #data
     return true
   end
@@ -306,6 +307,9 @@ end
 
 function Store:save(key, data)
   self:ensure()
+  if #data > self.max_record then
+    return nil, 'too_large'
+  end
   local w = open_append(self)
   local at = 1
   while at <= #data do
@@ -333,6 +337,9 @@ function Store:writer(key)
   function api.write(me, data)
     if me.aborted then
       return nil, 'cancelled'
+    end
+    if type(data) == 'string' and w.written + w.len + #data > owner.max_record then
+      return nil, 'too_large'
     end
     local ok, err = w:write(data)
     me.written = w.written
@@ -365,7 +372,12 @@ function Store:load(key)
     return nil
   end
   local length = idx.lengths[pos]
-  if length < 1 then
+  if length < 1 or length > self.max_record then
+    table.remove(idx.keys, pos)
+    table.remove(idx.offsets, pos)
+    table.remove(idx.lengths, pos)
+    table.remove(idx.stamps, pos)
+    self.dirty = true
     return nil
   end
   local data = read_range(self.ctx, self:pack_name(), idx.offsets[pos], length)
@@ -381,21 +393,26 @@ function Store:load(key)
   return data
 end
 
-function Store:totals()
+function Store:totals(own)
   local ok, list = pcall(function()
     return self.ctx.files:list()
   end)
-  local files, bytes = 0, 0
+  local files, bytes, own_files, own_bytes = 0, 0, 0, 0
   if ok and type(list) == 'table' then
     for _, entry in ipairs(list) do
       local n = type(entry) == 'table' and entry.name or entry
       if type(n) == 'string' then
+        local size = self:file_size(n)
         files = files + 1
-        bytes = bytes + self:file_size(n)
+        bytes = bytes + size
+        if own and own[n] then
+          own_files = own_files + 1
+          own_bytes = own_bytes + size
+        end
       end
     end
   end
-  return files, bytes
+  return files, bytes, own_files, own_bytes
 end
 
 function Store:stats()
@@ -473,7 +490,25 @@ function Store:prune()
   for i = 1, n do
     live = live + idx.lengths[i]
   end
-  local total_files, total_bytes = self:totals()
+  local own = { [self.packs[1]] = true, [self.packs[2]] = true, [self.index_name] = true }
+  local total_files, total_bytes, own_files, own_bytes = self:totals(own)
+  local other_files = total_files - own_files
+  local other_bytes = total_bytes - own_bytes
+  local index_size = self:file_size(self.index_name)
+  local index_reserve = math.max(index_size, 64 + n * 24)
+  local file_budget = self.max_total_files - other_files
+  local byte_budget = self.max_total_bytes - other_bytes
+  local quota_possible = file_budget >= 1 and byte_budget >= index_reserve
+  local quota_evicted = false
+  local function quota_over(remaining, live_bytes)
+    if not quota_possible then
+      return false
+    end
+    if file_budget < 1 + (live_bytes > 0 and 1 or 0) then
+      return true
+    end
+    return byte_budget < index_reserve + live_bytes
+  end
   if n > 0 then
     local order = {}
     for i = 1, n do
@@ -485,16 +520,16 @@ function Store:prune()
     local removed, remaining = {}, n
     for oi = 1, n do
       local pos = order[oi]
-      local over = remaining > self.max_entries
-        or live > self.max_bytes
-        or total_files > self.max_total_files
-        or total_bytes > self.max_total_bytes
-      if not over then
+      local over_quota = quota_over(remaining, live)
+      if not (remaining > self.max_entries or live > self.max_bytes or over_quota) then
         break
       end
       removed[pos] = true
       remaining = remaining - 1
       live = live - idx.lengths[pos]
+      if over_quota then
+        quota_evicted = true
+      end
       self.dirty = true
     end
     if self.dirty then
@@ -513,7 +548,9 @@ function Store:prune()
   local size = self:file_size(self:pack_name())
   local dead = math.max(0, size - live)
   local threshold = math.max(self.compact_min, math.floor(size * self.compact_pct / 100))
-  if (#idx.keys == 0 and size > 0) or dead >= threshold or size > self.max_bytes * 2 then
+  local quota_compact = quota_possible
+    and (quota_evicted or file_budget < 1 + (size > 0 and 1 or 0) or byte_budget < index_reserve + size)
+  if (#idx.keys == 0 and size > 0) or dead >= threshold or size > self.max_bytes * 2 or quota_compact then
     if not self:compact() then
       self:flush()
     end

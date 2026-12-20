@@ -14,6 +14,7 @@ local LOG = dofile('src/log.lua')
 
 local Webcover = {}
 Webcover.MAX_BYTES = 1048576
+Webcover.MAX_RAW_BYTES = 262144
 Webcover.SM_PIXELS = 50000
 
 local counter = 0
@@ -143,12 +144,19 @@ Webcover.fetch = function(cover_url)
     return png
   end
   if fmt == 'png' or fmt == 'bmp' then
+    if src:size() > Webcover.MAX_RAW_BYTES then
+      LOG.warn('webcover', 'raw cover too large #' .. id .. ' ' .. src:size() .. ' bytes')
+      cleanup()
+      settled = true
+      return nil
+    end
     local reader = Stream.reader(S.ctx, tmp)
     local writer = Covercache.writer(key)
     pack_writer = writer
-    local copied = Stream.copy(reader, writer)
+    local copied, cerr = Stream.copy(reader, writer)
     pack_writer = nil
     if not copied then
+      LOG.warn('webcover', 'raw cache failed #' .. id .. ' ' .. tostring(cerr))
       cleanup()
       settled = true
       return nil
