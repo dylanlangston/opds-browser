@@ -44,8 +44,8 @@ they move through bounded chunks, decode in slices and can be cancelled.
   calls `emit(row, y)` top-to-bottom and checks `Async.checkpoint()` in its
   inner loops (and `opts.token` on rows/blocks).
 - The PNG encoder (`src/image/png.lua`) writes IHDR, then IDAT chunks from a
-  rolling buffer, and IEND; CRC32/Adler32 are computed incrementally in
-  floating point so they are identical on the 32-bit device and 64-bit hosts.
+  rolling buffer, and IEND; CRC32 uses nibble lookup tables and Adler32 uses
+  bulk integer sums so the checksums are exact on the 32-bit Lua number model.
 - `max_pixels` caps output size and `opts.token.cancelled` stops the job with
   `nil, 'cancelled'`.
 

@@ -9,8 +9,8 @@ This is how the code is written and why. The hardware sets the constraints: a
 The app follows MVVM:
 
 - **Models** (`src/models/`) are data. They are Caelum typed structs
-  (`Source`, `Book`, `Download`, `Settings`, `Mime`), not behavior-heavy
-  classes.
+  (`Source`, `Book`, `Download`, `Settings`) or small data modules (`Mime`),
+  not behavior-heavy classes.
 - **ViewModels** (`src/viewmodels/`) own state and decisions. `state.lua` is the
   single state table; the others are functions over it (`catalog.lua`,
   `download.lua`, `search.lua`, `preferences.lua`, `covers.lua`, `pulse.lua`,
@@ -78,8 +78,9 @@ flat:
   host stubs and assert on what is drawn and what is requested.
 - Every bug gets a regression test. Fixtures are real captures from real
   catalogs when possible.
-- `make check` is the gate: StyLua, Selene, unit tests on Lua 5.4 and 5.5 and the
-  UI suite. `make package` repeats the UI suite against the minified bundle.
+- `make check` is the gate: StyLua, Selene, unit tests on Lua 5.4, Lua 5.5 and
+  the 32-bit `LUA_32BITS` number model, and the UI suite. `make package`
+  repeats the UI suite against the minified bundle.
 
 ## Dependencies
 

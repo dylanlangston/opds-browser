@@ -15,7 +15,7 @@ PACKAGE := dist/opdsbrowser.xtapp
 VERSION ?=
 VERSION_ARG := $(if $(VERSION),--version $(VERSION),)
 
-.PHONY: help setup bundle minify icon version format format-check lint test test-min test-lua55 test-lua32 bench bench-images bench-formats check shots flows package all clean distclean vendor-audit
+.PHONY: help setup bundle minify icon version format format-check lint test test-min test-lua55 test-lua32 bench bench-images bench-formats check shots flows package all clean distclean vendor-audit ci-local
 
 help: ## Show this help.
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -53,10 +53,11 @@ tools/bin/lua5.5:
 	chmod +x $(LUA55)
 
 tools/bin/lua32:
+	rm -rf /tmp/opds-tools/lua32
 	mkdir -p tools/bin /tmp/opds-tools/lua32
 	curl -sSL -o /tmp/opds-tools/lua-$(LUA_VERSION).tar.gz https://www.lua.org/ftp/lua-$(LUA_VERSION).tar.gz
 	tar -xzf /tmp/opds-tools/lua-$(LUA_VERSION).tar.gz -C /tmp/opds-tools/lua32
-	$(MAKE) -C /tmp/opds-tools/lua32/lua-$(LUA_VERSION) -j4 posix CC="gcc -m32"
+	$(MAKE) -C /tmp/opds-tools/lua32/lua-$(LUA_VERSION) -j4 posix CC="gcc -DLUA_32BITS"
 	cp /tmp/opds-tools/lua32/lua-$(LUA_VERSION)/src/lua $(LUA32)
 	chmod +x $(LUA32)
 
@@ -67,7 +68,6 @@ version: ## Print this build's date-based semver.
 	$(PY) tools/version.py $(VERSION_ARG)
 
 bundle: ## Build the Lua bundle from src/ into build/.
-	$(PY) tools/preprocess.py
 	$(PY) bundle.py
 
 minify: bundle ## Minify the bundle into build/index.min.lua.
@@ -91,7 +91,7 @@ test: bundle ## Lua unit tests and emulator UI tests.
 test-min: minify ## Run the UI tests against the minified bundle.
 	INKAPP_ENTRY=build/index.min.lua $(PY) tests/test_ui.py
 
-test-lua32: $(LUA32) bundle ## Run the Lua unit tests on the ESP32's 32-bit data model.
+test-lua32: $(LUA32) bundle ## Run the Lua unit tests on the 32-bit Lua number model (LUA_32BITS).
 	$(LUA32) tests/run_tests.lua
 
 test-lua55: $(LUA55) bundle ## Run the Lua unit tests on the device's Lua version.
@@ -108,7 +108,7 @@ bench: bundle minify $(LUA55) ## Load-time benchmark: unminified vs minified sou
 	@$(LUA55) tools/bench.lua build/index.min.lua 20
 	@if [ -x $(LUA32) ]; then $(LUA32) tools/bench.lua build/index.min.lua 20; fi
 
-check: format-check lint test test-lua55 ## What CI runs.
+check: format-check lint test test-lua55 test-lua32 ## What CI runs.
 
 shots: ## Screenshots of the app against live Project Gutenberg.
 	$(PY) tools/shot.py

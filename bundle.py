@@ -30,9 +30,6 @@ IMPORT_EXPR = re.compile(r"dofile\('src/([\w/]+)\.lua'\)")
 
 
 def read(name):
-    template = ROOT / 'src' / f'{name}.lua.in'
-    if template.exists():
-        return (ROOT / 'build' / 'gen' / f'{name}.lua').read_text()
     return (ROOT / 'src' / f'{name}.lua').read_text()
 
 

@@ -16,15 +16,15 @@ import bundle
 
 
 def main():
-    subprocess.run([sys.executable, str(ROOT / 'tools/preprocess.py')], check=True)
     hook = bundle.rewrite((ROOT / 'tools/emufeed.lua').read_text())
     text = bundle.bundle() + f'\nlocal EMUFEED = (function()\n{hook}\nend)()\n'
     out = ROOT / 'build/emu'
     shutil.rmtree(out, ignore_errors=True)
     (out / 'app').mkdir(parents=True)
     (out / 'index.lua').write_text(text)
-    subprocess.run(['node', str(ROOT / 'tools/minify.js'), str(out / 'index.lua')],
-                   check=True, stdout=open(out / 'index.min.lua', 'w'))
+    with open(out / 'index.min.lua', 'w') as minified:
+        subprocess.run(['node', str(ROOT / 'tools/minify.js'), str(out / 'index.lua')],
+                       check=True, stdout=minified)
     shutil.copy(ROOT / 'icon.png', out / 'app/icon.png')
     subprocess.run([sys.executable, str(ROOT / 'tools/version.py'), '--stamp',
                     str(ROOT / 'manifest.json'), str(out / 'app/manifest.json')], check=True)

@@ -28,7 +28,10 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   the package directory.
 - **The card's FAT layer is 8.3 only.** `calibre.opds` becomes
   `CALIBR~2.OPD`, so the app cannot open it by its long name. Fixtures and
-  files the app reads by name must use short names (`c1.xml`).
+  files the app reads by name must use short names (`c1.xml`); the app's own
+  files follow 8.3 too (`opds.log`, cover packs `pack1.bin`/`pack2.bin`,
+  `cpack.idx` and downloads named as an 8-character stem plus 3-character
+  extension).
 - **The sandbox has no `collectgarbage`, `load`, `loadstring`, `os` or `io`.**
   Calling `collectgarbage` aborts the app; the host offers `ctx.gc:collect()`
   and `ctx.gc:count()` instead. `coroutine` (create/yield/resume/wrap/status),
@@ -103,7 +106,7 @@ a QEMU build; the devcontainer installs the build dependencies.
   server. It is useful for rendering, themes, fonts, image decoding and
   `ctx.state` behavior, not for network flows.
 - Dump the firmware over the USB Serial/JTAG port (the reader shows
-  `303a:1001` on USB; USB disk mode is only the SD card): the project's
-  `tools/device.py backup` reads the flash twice and checks both hashes.
+  `303a:1001` on USB; USB disk mode is only the SD card); keep the dump local
+  because it contains Wi-Fi credentials.
 - Our host's Lua names are visible in a dump: `save_state` and the
   `xtapp-save/v1` / `state.xtsv` strings are the state API.

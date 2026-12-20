@@ -29,14 +29,14 @@ To walk a real OPDS server end to end (credentials stay out of the repo):
 
 ```sh
 OPDS_LIVE_URL=https://books.example.com/opds OPDS_LIVE_USER=... \
-OPDS_LIVE_PASS=... python tests/test_live.py
+OPDS_LIVE_PASS=... .venv/bin/python tests/test_live.py
 ```
 
 To run a feed inside the real firmware under [x4pro-emu](https://github.com/kycube/x4pro-emu)
 (no Wi-Fi is emulated, so feeds are served from the card):
 
 ```sh
-python tools/emu_bundle.py          # dist/opdsbrowser-emu.xtapp: the hook is test-only
+.venv/bin/python tools/emu_bundle.py  # dist/opdsbrowser-emu.xtapp: the hook is test-only
 # card layout (FAT is 8.3-only, so short names): feeds and drive.txt in
 # /AppFiles/opdsbrowser/, the package in /XTApps/opdsbrowser/app.xtapp
 # drive.txt: url=file://r1.xml + pages=N -> the hook opens the feed, pages it

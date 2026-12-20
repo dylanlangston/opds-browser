@@ -1,7 +1,4 @@
-local path = 'src/image/png.lua'
-local probe = assert(io.open(path, 'rb'), 'run make bundle first')
-probe:close()
-local PNG = dofile(path)
+local PNG = dofile('src/image/png.lua')
 
 local w, h = tonumber(arg[1]), tonumber(arg[2])
 local fh = assert(io.open(arg[3], 'rb'))

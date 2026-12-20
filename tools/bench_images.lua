@@ -1,8 +1,5 @@
 local JPEG = dofile('src/image/jpeg.lua')
-local path = 'src/image/png.lua'
-local probe = assert(io.open(path, 'rb'), 'run make bundle first')
-probe:close()
-local PNG = dofile(path)
+local PNG = dofile('src/image/png.lua')
 
 local path = arg[1] or 'fixtures/bench_cover.jpg'
 local runs = tonumber(arg[2]) or 10
