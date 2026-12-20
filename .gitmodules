@@ -1,4 +1,4 @@
 [submodule "x4pro-emu"]
 	path = x4pro-emu
-	url = ../../x4pro-emu
+	url = https://github.com/dylanlangston/x4pro-em.git
 	branch = x4pro-net
