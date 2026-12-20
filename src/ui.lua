@@ -13,6 +13,7 @@ for _, part in ipairs({ Text, Widgets, Feedback, Canvas }) do
 end
 
 UI.header = Header.draw
+UI.back_button = Header.button
 UI.canvas = Canvas.proxy
 
 return UI

@@ -3,12 +3,14 @@ local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local MODELS = dofile('src/models.lua')
 local DOWNLOAD = dofile('src/viewmodels/download.lua')
+local CATALOG = dofile('src/viewmodels/catalog.lua')
 local BOOKCOVER = dofile('src/views/bookcover.lua')
 
 local T = H.T
 local View = {}
 
 local M = UI.M
+local header_opts = { back = CATALOG.back }
 
 local add_hits = function(hits)
   for _, h in ipairs(hits or {}) do
@@ -24,6 +26,9 @@ View.draw = function(g)
     local scale = math.min(S.w / cover.width, S.h / cover.height)
     local fw, fh = math.floor(cover.width * scale), math.floor(cover.height * scale)
     g:image(cover, math.floor((S.w - fw) / 2), math.floor((S.h - fh) / 2), { w = fw, h = fh })
+    local bx = S.rtl and (S.w - M - 40) or M
+    UI.back_button(g, bx, UI.TOP, S.rtl)
+    S.hits[#S.hits + 1] = { x = bx, y = UI.TOP, w = 40, h = 40, action = CATALOG.back }
     S.hits[#S.hits + 1] = {
       x = 0,
       y = 0,
@@ -135,7 +140,7 @@ View.draw = function(g)
   end
 
   g:rect(0, 0, S.w, UI.HEAD, { fill = true, color = 0 })
-  add_hits(UI.header(g, f, b.title))
+  add_hits(UI.header(g, f, b.title, header_opts))
 
   local bx, by, bw = M, foot + 8, S.w - 2 * M
   g:line(0, foot, S.w, foot)

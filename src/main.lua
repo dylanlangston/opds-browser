@@ -117,7 +117,7 @@ local input = function(ctx, ev)
         ALERT.cancel()
         return true
       end
-      return CATALOG.back() ~= false
+      return CATALOG.back()
     end
     return true
   end

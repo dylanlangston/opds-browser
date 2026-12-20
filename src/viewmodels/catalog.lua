@@ -180,7 +180,14 @@ Catalog.page = function(delta)
   H.invalidate()
 end
 
+Catalog.can_back = function()
+  return S.cover_full == true or S.screen ~= 'home'
+end
+
 Catalog.back = function()
+  if not Catalog.can_back() then
+    return false
+  end
   if S.cover_full then
     S.cover_full = nil
     H.invalidate()

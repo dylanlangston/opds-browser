@@ -2,10 +2,12 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local PREFS = dofile('src/viewmodels/preferences.lua')
+local CATALOG = dofile('src/viewmodels/catalog.lua')
 local LOG = dofile('src/log.lua')
 
 local T = H.T
 local View = {}
+local header_opts = { back = CATALOG.back }
 
 local row = function(g, f, y, label, value, action)
   local edge = S.rtl and (S.w - UI.M) or UI.M
@@ -17,7 +19,7 @@ end
 
 View.draw = function(g)
   local f = S.fonts
-  for _, hit in ipairs(UI.header(g, f, T('diag.title'))) do
+  for _, hit in ipairs(UI.header(g, f, T('diag.title'), header_opts)) do
     S.hits[#S.hits + 1] = hit
   end
   local y = UI.HEAD + 8

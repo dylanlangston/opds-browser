@@ -2,10 +2,12 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local SEARCH = dofile('src/viewmodels/search.lua')
+local CATALOG = dofile('src/viewmodels/catalog.lua')
 local ROW = dofile('src/views/row.lua')
 
 local T = H.T
 local View = {}
+local header_opts = { back = CATALOG.back }
 
 local prev_page = function()
   if S.results.page_prev then
@@ -33,7 +35,7 @@ end
 
 View.draw = function(g)
   local f = S.fonts
-  for _, hit in ipairs(UI.header(g, f, T('search.title'))) do
+  for _, hit in ipairs(UI.header(g, f, T('search.title'), header_opts)) do
     S.hits[#S.hits + 1] = hit
   end
   local top = UI.HEAD + 8

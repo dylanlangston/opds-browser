@@ -25,7 +25,7 @@ local function actions_opts()
   local label = T('home.settings')
   if not header_opts or header_label ~= label then
     header_label = label
-    header_opts = { actions = { { label = label, action = open_settings } } }
+    header_opts = { back = CATALOG.back, actions = { { label = label, action = open_settings } } }
   end
   return header_opts
 end

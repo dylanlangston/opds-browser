@@ -94,6 +94,21 @@ the app does not guess one:
 - Image decoders have their own work caps: JPEG 1M output pixels and 4M
   blocks, GIF and VP8 262144 pixels, XML 64 levels and 4096 nodes.
 
+## Back key and configured back gesture
+
+The InkApp API 2.x contract (section 4) delivers every back action as a
+`key` event (`key = 'back'`, `phase = 'down'` then `'up'`): a physical
+Back key, a tap of the X4 Pro Home key when Settings -> Buttons -> Bottom
+touch area -> Tap is Back, keyboard Esc or Backspace, and the user-configured
+screen-edge back gesture. No `ctx` API reads or changes those gesture
+settings, so the app does not implement its own edge-swipe detector;
+`src/main.lua` handles `key = 'back'` and returns `Catalog.back()`, which
+returns `false` on the home screen so the host can exit.
+
+In emulator build 26121904 a left-edge swipe arrived at a probe app as
+pointer events (`gesture = 'swipe_right'`) instead of a synthesized `back`
+key; on-device behavior for that build is unverified.
+
 ## How this is kept honest
 
 - `tests/test_opds.lua` drives the step machine and checks the scan is split.

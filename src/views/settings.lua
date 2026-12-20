@@ -2,12 +2,14 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local PREFS = dofile('src/viewmodels/preferences.lua')
+local CATALOG = dofile('src/viewmodels/catalog.lua')
 local NAV = dofile('src/viewmodels/nav.lua')
 local THEME = dofile('src/theme.lua')
 local I18N = dofile('src/i18n.lua')
 
 local T = H.T
 local View = {}
+local header_opts = { back = CATALOG.back }
 
 local source_actions = {}
 local function source_action(i)
@@ -73,7 +75,7 @@ end
 
 View.draw = function(g)
   local f = S.fonts
-  for _, hit in ipairs(UI.header(g, f, T('settings.title'))) do
+  for _, hit in ipairs(UI.header(g, f, T('settings.title'), header_opts)) do
     S.hits[#S.hits + 1] = hit
   end
   local y = UI.HEAD + 8

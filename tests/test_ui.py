@@ -158,6 +158,87 @@ class Browse(unittest.TestCase):
         for label in ('Popular', 'Latest', 'Random'):
             self.assertIn(label, texts)
 
+    def test_back_chevron_shows_and_navigates(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes), enter=False)
+        self.assertIn('www.gutenberg.org', host.texts())
+        host.tap(34, 30)
+        self.assertIn('www.gutenberg.org', host.texts(), 'home has no back chevron')
+        tap_first_source(host)
+        self.assertIn('Book, author, subject…', host.texts())
+        host.tap(34, 30)
+        self.assertNotIn('Book, author, subject…', host.texts(), 'feed chevron returns home')
+        tap_first_source(host)
+        host.tap_label('Settings')
+        host.tap(34, 30)
+        self.assertIn('Book, author, subject…', host.texts(), 'settings chevron returns to the feed')
+        host.tap_label('Settings')
+        host.tap_label('Edit')
+        self.assertIn('Catalog address', host.texts())
+        host.tap(34, 30)
+        self.assertIn('Sources', host.texts(), 'source editor chevron returns to settings')
+        host.tap_label('Diagnostics')
+        self.assertIn('Log level', host.texts())
+        host.tap(34, 30)
+        self.assertIn('Sources', host.texts(), 'diagnostics chevron returns to settings')
+        host.tap(34, 30)
+        self.assertIn('Book, author, subject…', host.texts(), 'settings chevron returns to feed')
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        self.assertIn('Download', host.texts())
+        host.tap(34, 30)
+        self.assertNotIn('Download', host.texts(), 'book chevron returns to the book feed')
+        host.tap(34, 30)
+        self.assertIn('Books: alice', host.texts(), 'book feed chevron returns to the shelf')
+        host.tap(34, 30)
+        self.assertIn('Project Gutenberg', host.texts(), 'shelf chevron returns to the root feed')
+        host.tap(34, 30)
+        self.assertIn('www.gutenberg.org', host.texts(), 'root feed chevron returns home')
+
+    def test_back_chevron_on_search_and_fullscreen_cover(self):
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, OSD, {}),
+            SEARCH_URL: (200, SEARCH_FEED, {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        self.assertIn('Alice in Wonderland', host.texts())
+        host.tap(34, 30)
+        self.assertIn('Popular', host.texts())
+        self.assertNotIn('Alice in Wonderland', host.texts(), 'search chevron returns to the feed')
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        self.assertIn('Download', host.texts())
+        img = [c for c in host.calls() if c[0] == b'image'][0]
+        w, h = int(img[4][b'w']), int(img[4][b'h'])
+        host.tap(int(img[2]) + w // 2, int(img[3]) + h // 2)
+        self.assertNotIn('Download', host.texts())
+        host.tap(34, 30)
+        self.assertIn('Download', host.texts(), 'fullscreen cover chevron closes the cover')
+
+    def test_back_key_returns_false_on_home(self):
+        routes = {ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}
+        host, _ = boot(catalog(routes), enter=False)
+        back = '(function() return on_input(ctx, {type="key", key="back", phase="up"}) end)()'
+        self.assertFalse(host.L.eval(back))
+        tap_first_source(host)
+        self.assertTrue(host.L.eval(back))
+        host.draw()
+        self.assertIn('www.gutenberg.org', host.texts())
+
     def test_walks_shelf_then_book_and_back(self):
         routes = {
             ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
