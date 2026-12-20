@@ -81,13 +81,17 @@ end, { token = token })
 eq(cancelled_acc, nil, 'a cancelled fold returns nil')
 eq(cancelled_err, 'cancelled', 'and says cancelled')
 
-local stop_token = { cancelled = false }
 local count = AsyncSeq.iter(AsyncSeq.range(1, 100), function(x, i)
   if i == 2 then
     return false
   end
+end)
+eq(count, 2, 'iter stops when the callback returns false')
+local stop_token = { cancelled = false }
+local cancel_count, cancel_err = AsyncSeq.iter(AsyncSeq.range(1, 100), function(x, i)
   if i == 2 then
     stop_token.cancelled = true
   end
 end, { token = stop_token })
-eq(count, 2, 'iter stops when the callback returns false')
+eq(cancel_count, nil, 'iter returns nil when cancelled during a callback')
+eq(cancel_err, 'cancelled', 'iter reports cancellation')
