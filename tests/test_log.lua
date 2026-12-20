@@ -54,8 +54,17 @@ check(files_store[Log.FILE] ~= nil, 'a batch reaches the file')
 check(files_store[Log.FILE]:find('hello', 1, true) ~= nil, 'the batch starts with the oldest line')
 check(files_store[Log.FILE]:find('detail', 1, true) ~= nil, 'debug line is in the batch')
 
+eq(Log.FILE, 'opds.log', 'log file name fits 8.3 FAT')
 eq(Log.export(), Log.FILE, 'export returns the file name')
 check(files_store[Log.FILE]:find('hello', 1, true) ~= nil, 'export contains the lines')
+Log.info('pend', 'one')
+Log.export()
+Log.flush()
+local count = 0
+for _ in files_store[Log.FILE]:gmatch('pend: one') do
+  count = count + 1
+end
+eq(count, 1, 'export clears pending lines so later flushes do not duplicate them')
 
 for i = 1, Log.MAX_LINES + 10 do
   Log.info('loop', 'line ' .. i)

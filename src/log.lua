@@ -7,7 +7,7 @@ for i, name in ipairs(Log.LEVELS) do
 end
 Log.MAX_LINES = 400
 Log.MAX_BYTES = 32768
-Log.FILE = 'opdsbrowser.log'
+Log.FILE = 'opds.log'
 
 local level = 'off'
 local lines, bytes = {}, 0
@@ -103,6 +103,7 @@ end
 
 Log.export = function()
   local text = table.concat(lines, '\n')
+  pending, pending_bytes = {}, 0
   local files, chunk = ctx.files, 262144
   local ok = pcall(function()
     files:write(Log.FILE, text:sub(1, math.min(#text, chunk)))

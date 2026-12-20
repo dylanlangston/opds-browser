@@ -11,15 +11,37 @@ local MAX_PARTS = 400
 
 local Download = {}
 
-local file_stem = function(title)
+local EXT3 = {
+  djvu = 'dju',
+  epub = 'epu',
+  html = 'htm',
+  jpeg = 'jpg',
+  mobi = 'mob',
+  xhtml = 'xht',
+}
+local short_hash = function(text)
+  local h = 0
+  for i = 1, #text do
+    h = (h * 131 + text:byte(i)) % 65536
+  end
+  return string.format('%04x', h)
+end
+local file_stem = function(title, href)
   local s = tostring(title or ''):lower()
-  s = s:gsub('[^%w]+', '_'):gsub('^_+', ''):gsub('_+$', '')
-  return s ~= '' and s:sub(1, 48) or 'book'
+  s = s:gsub('[^a-z0-9]+', ''):gsub('^0+', '')
+  if s == '' then
+    s = 'book'
+  end
+  return s:sub(1, 4) .. short_hash(tostring(title or '') .. '|' .. tostring(href or ''))
 end
 
 local file_extension = function(acq)
   local ext = MODELS.extension(acq.type, acq.href)
-  return ext and ('.' .. ext) or '.bin'
+  ext = tostring(ext or ''):lower():gsub('[^a-z0-9]', '')
+  if ext == '' then
+    return '.bin'
+  end
+  return '.' .. (EXT3[ext] or ext:sub(1, 3))
 end
 local looks_html = function(body, headers)
   local ct = tostring(NET.header(headers, 'content-type') or ''):lower()
@@ -39,7 +61,7 @@ local bad_ebook = function(body, headers, ext)
 end
 
 local target_name = function(book)
-  return file_stem(book.title) .. file_extension(book)
+  return file_stem(book.title, book.href) .. file_extension(book)
 end
 Download.start = function()
   local book = S.book

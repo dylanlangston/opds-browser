@@ -708,6 +708,9 @@ class Browse(unittest.TestCase):
         stem, ext = saved[0].name.rsplit('.', 1)
         self.assertLessEqual(len(stem), 8, saved[0].name)
         self.assertLessEqual(len(ext), 3, saved[0].name)
+        stem, ext = saved[0].name.rsplit('.', 1)
+        self.assertLessEqual(len(stem), 8, saved[0].name)
+        self.assertLessEqual(len(ext), 3, saved[0].name)
         panel = [c for c in host.calls() if c[0] == b'rect' and c[5] is not None and c[5][b'fill']
                  and c[5][b'color'] == 0]
         self.assertTrue(panel, 'the notification has a paper background')
