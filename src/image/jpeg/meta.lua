@@ -18,10 +18,19 @@ end
 local huffman = function(counts, symbols)
   local first, index = {}, {}
   local code, k = 0, 1
+  local slots = 65536
   for len = 1, 16 do
+    local count = counts[len]
+    if count > 0 then
+      local scale = 2 ^ (16 - len)
+      slots = slots - count * scale
+      if slots < 0 then
+        return nil
+      end
+    end
     first[len], index[len] = code, k
-    code = code + counts[len]
-    k = k + counts[len]
+    code = code + count
+    k = k + count
     code = code * 2
   end
   return { counts = counts, symbols = symbols, first = first, index = index }
@@ -54,11 +63,15 @@ Meta.parse = function(value)
         if m == 0xDB then
           while at < stop do
             local pq, tq = math.floor(data:byte(at) / 16), data:byte(at) % 16
-            if at + 1 + 64 * (pq + 1) > stop then
+            if pq ~= 0 or tq > 3 or at + 1 + 64 * (pq + 1) > stop then
               return nil, 'bad_quant'
             end
-            qt[tq] = { data:byte(at + 1) }
-            at = at + 1 + 64 * (pq + 1)
+            local table_bytes = {}
+            for i = 1, 64 do
+              table_bytes[i] = data:byte(at + i)
+            end
+            qt[tq] = table_bytes
+            at = at + 65
           end
         elseif m == 0xC4 then
           while at < stop do
@@ -66,24 +79,31 @@ Meta.parse = function(value)
               return nil, 'bad_huffman'
             end
             local tc, th = math.floor(data:byte(at) / 16), data:byte(at) % 16
+            if tc > 1 or th > 3 then
+              return nil, 'bad_huffman'
+            end
             local counts, total = {}, 0
             for i = 1, 16 do
               counts[i] = data:byte(at + i)
               total = total + counts[i]
             end
-            if at + 17 + total > stop then
+            if total > 256 or at + 17 + total > stop then
               return nil, 'bad_huffman'
             end
             local symbols = {}
             for i = 1, total do
               symbols[i] = data:byte(at + 16 + i)
             end
-            (tc == 0 and dc or ac)[th] = huffman(counts, symbols)
+            local table_h = huffman(counts, symbols)
+            if not table_h then
+              return nil, 'bad_huffman'
+            end
+            (tc == 0 and dc or ac)[th] = table_h
             at = at + 17 + total
           end
         elseif m == 0xC0 or m == 0xC1 or m == 0xC2 then
           local nc = data:byte(at + 5)
-          if not nc or nc < 1 or nc > 4 or at + 6 + 3 * nc > stop then
+          if data:byte(at) ~= 8 or not nc or nc < 1 or nc > 4 or at + 6 + 3 * nc > stop then
             return nil, 'bad_frame'
           end
           frame = {
@@ -97,7 +117,8 @@ Meta.parse = function(value)
           end
           for i = 1, nc do
             local hv = data:byte(at + 3 * i + 4)
-            if math.floor(hv / 16) > 4 or hv % 16 > 4 then
+            local h, v = math.floor(hv / 16), hv % 16
+            if h < 1 or h > 4 or v < 1 or v > 4 then
               return nil, 'bad_frame'
             end
             frame.comps[i] = {

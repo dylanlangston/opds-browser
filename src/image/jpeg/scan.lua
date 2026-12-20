@@ -161,6 +161,9 @@ Scan.run = function(src, start, plan, emit)
                 load_pos, marker_at, eof = S.load_pos, S.marker_at, S.eof
               end
             end
+            if s > 11 then
+              return nil, 'bad_huffman'
+            end
             local diff = 0
             if s > 0 then
               local v

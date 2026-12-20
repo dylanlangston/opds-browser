@@ -128,3 +128,37 @@ check(eout == nil or #eout <= 8, 'lzw output is bounded by max_out')
 local truncated = GIF.decode('GIF89a' .. le16(1) .. le16(1) .. '\0\0\0' .. '\33\249')
 check(truncated ~= nil, 'a truncated graphic-control extension is survived')
 eq(#truncated.frames, 0, 'and yields no frame')
+
+local Meta = dofile('src/image/jpeg/meta.lua')
+local function seg(m, body)
+  local n = #body + 2
+  return '\255' .. string.char(m, math.floor(n / 256), n % 256) .. body
+end
+local bad_dqt = '\255\216' .. seg(0xDB, '\16' .. string.rep('\1', 64)) .. '\255\217'
+local dq_meta, dq_err = Meta.parse(bad_dqt)
+eq(dq_meta, nil, '16-bit quant tables are rejected')
+eq(dq_err, 'bad_quant', 'bad_quant reported')
+local bad_kraft = '\255\216'
+  .. seg(0xC4, '\0' .. string.char(3) .. string.rep('\0', 15) .. '\0\0\0')
+  .. '\255\217'
+local k_meta, k_err = Meta.parse(bad_kraft)
+eq(k_meta, nil, 'oversubscribed Huffman table is rejected')
+eq(k_err, 'bad_huffman', 'bad_huffman reported')
+local bad_prec = '\255\216' .. seg(0xC0, '\12\0\1\0\1\1\1\17\0') .. '\255\217'
+local p_meta, p_err = Meta.parse(bad_prec)
+eq(p_meta, nil, 'non-8-bit precision is rejected')
+eq(p_err, 'bad_frame', 'bad_frame reported for precision')
+local bad_samp = '\255\216' .. seg(0xC0, '\8\0\1\0\1\1\1\0\0') .. '\255\217'
+local s_meta, s_err = Meta.parse(bad_samp)
+eq(s_meta, nil, 'zero sampling factors are rejected')
+eq(s_err, 'bad_frame', 'bad_frame reported for sampling')
+local bad_dc = '\255\216'
+  .. seg(0xDB, '\0' .. string.rep('\1', 64))
+  .. seg(0xC0, '\8\0\8\0\8\1\1\17\0')
+  .. seg(0xC4, '\0' .. string.char(1) .. string.rep('\0', 15) .. string.char(12))
+  .. seg(0xC4, '\16' .. string.char(1) .. string.rep('\0', 15) .. '\0')
+  .. seg(0xDA, '\1\1\0\0\63\0')
+  .. '\0\255\217'
+local dc_img, dc_err = JPEG.decode(bad_dc)
+eq(dc_img, nil, 'invalid DC category is rejected')
+eq(dc_err, 'bad_huffman', 'bad DC category reports bad_huffman')
