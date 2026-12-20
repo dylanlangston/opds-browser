@@ -54,6 +54,7 @@ return {
     add_source = 'Προσθήκη πηγής',
     new_source = 'Νέα πηγή',
     delete = 'Διαγραφή',
+    delete_confirm = 'Delete {name}?',
     edit = 'Επεξεργασία',
     name = 'Όνομα',
     sources = 'Πηγές',

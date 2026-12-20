@@ -54,6 +54,7 @@ return {
     add_source = '소스 추가',
     new_source = '새 소스',
     delete = '삭제',
+    delete_confirm = 'Delete {name}?',
     edit = '편집',
     name = '이름',
     sources = '소스',

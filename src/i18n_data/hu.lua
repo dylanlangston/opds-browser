@@ -54,6 +54,7 @@ return {
     add_source = 'Forrás hozzáadása',
     new_source = 'Új forrás',
     delete = 'Törlés',
+    delete_confirm = 'Delete {name}?',
     edit = 'Szerkesztés',
     name = 'Név',
     sources = 'Források',

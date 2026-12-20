@@ -54,6 +54,7 @@ return {
     add_source = 'ソースを追加',
     new_source = '新しいソース',
     delete = '削除',
+    delete_confirm = 'Delete {name}?',
     edit = '編集',
     name = '名前',
     sources = 'ソース',

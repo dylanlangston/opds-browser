@@ -27,7 +27,7 @@ View.draw = function(g)
   y = y + 66
   row(g, f, y, T('diag.clear'), '', PREFS.clear_logs)
   y = y + 66
-  row(g, f, y, T('settings.cache'), tostring(PREFS.cache_count()), PREFS.clear_cache)
+  row(g, f, y, T('settings.cache'), tostring(S.cache_count or 0), PREFS.clear_cache)
 end
 
 return View

@@ -57,6 +57,7 @@ return {
     edit = 'Düzenle',
     name = 'Ad',
     delete = 'Sil',
+    delete_confirm = 'Delete {name}?',
     cache = 'Kapak önbelleği',
     diagnostics = 'Tanılama',
   },

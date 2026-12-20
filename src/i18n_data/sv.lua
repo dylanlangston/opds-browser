@@ -54,6 +54,7 @@ return {
     add_source = 'Lägg till källa',
     new_source = 'Ny källa',
     delete = 'Ta bort',
+    delete_confirm = 'Delete {name}?',
     edit = 'Redigera',
     name = 'Namn',
     sources = 'Källor',

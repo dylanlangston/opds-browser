@@ -57,6 +57,7 @@ return {
     edit = 'Ändern',
     name = 'Name',
     delete = 'Löschen',
+    delete_confirm = 'Delete {name}?',
     cache = 'Cover-Cache',
     diagnostics = 'Diagnose',
   },

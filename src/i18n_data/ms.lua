@@ -54,6 +54,7 @@ return {
     add_source = 'Tambah sumber',
     new_source = 'Sumber baharu',
     delete = 'Padam',
+    delete_confirm = 'Delete {name}?',
     edit = 'Edit',
     name = 'Nama',
     sources = 'Sumber',

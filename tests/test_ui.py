@@ -1132,6 +1132,28 @@ class Browse(unittest.TestCase):
         host.tap_label('Gutenberg')
         self.assertIn('Project Gutenberg', host.texts())
 
+
+    def test_deleting_a_source_asks_for_confirmation(self):
+        stored = ('v=2\nactive=1\nfolder=Downloads\ns.1.name=First\ns.1.url=' + ROOT_URL +
+                  '\ns.2.name=Second\ns.2.url=' + CALIBRE_URL + '\n')
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            CALIBRE_URL: (200, fixture('gutenberg_root.opds'), {}),
+        }
+        host, work = boot(catalog(routes), settings=stored, enter=False)
+        host.tap_label('Settings')
+        edits = [c for c in host.calls() if c[0] == b'text' and c[3] == b'Edit']
+        host.tap(int(edits[0][1]) + 4, int(edits[0][2]) + 8)
+        host.tap_label('Delete')
+        self.assertIn('Delete First?', ' '.join(host.texts()))
+        host.tap_label('No')
+        self.assertIn('Second', (work / 'app' / 'settings.txt').read_text())
+        host.tap_label('Delete')
+        host.tap_label('Yes')
+        stored = (work / 'app' / 'settings.txt').read_text()
+        self.assertIn('s.1.name=Second', stored)
+        self.assertNotIn('s.2.name=', stored)
+
     def test_adding_a_source_applies_when_selected(self):
         log = []
         routes = {

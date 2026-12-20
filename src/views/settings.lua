@@ -26,6 +26,7 @@ local edit_folder = function()
 end
 
 local open_diag = function()
+  S.cache_count = PREFS.cache_count()
   NAV.go('diag')
 end
 

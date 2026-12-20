@@ -54,6 +54,7 @@ return {
     add_source = 'Bron toevoegen',
     new_source = 'Nieuwe bron',
     delete = 'Verwijderen',
+    delete_confirm = 'Delete {name}?',
     edit = 'Bewerken',
     name = 'Naam',
     sources = 'Bronnen',

@@ -57,6 +57,7 @@ return {
     edit = 'Edit',
     name = 'Name',
     delete = 'Delete',
+    delete_confirm = 'Delete {name}?',
     cache = 'Cover cache',
     diagnostics = 'Diagnostics',
   },

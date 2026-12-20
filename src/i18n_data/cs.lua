@@ -54,6 +54,7 @@ return {
     add_source = 'Přidat zdroj',
     new_source = 'Nový zdroj',
     delete = 'Smazat',
+    delete_confirm = 'Delete {name}?',
     edit = 'Upravit',
     name = 'Název',
     sources = 'Zdroje',

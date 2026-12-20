@@ -54,6 +54,7 @@ return {
     add_source = 'Ajouter une source',
     new_source = 'Nouvelle source',
     delete = 'Supprimer',
+    delete_confirm = 'Delete {name}?',
     edit = 'Modifier',
     name = 'Nom',
     sources = 'Sources',

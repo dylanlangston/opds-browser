@@ -54,6 +54,7 @@ return {
     add_source = '添加来源',
     new_source = '新来源',
     delete = '删除',
+    delete_confirm = 'Delete {name}?',
     edit = '编辑',
     name = '名称',
     sources = '来源',

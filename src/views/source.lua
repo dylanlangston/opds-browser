@@ -2,6 +2,7 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local PREFS = dofile('src/viewmodels/preferences.lua')
+local ALERT = dofile('src/ui/alert.lua')
 
 local T = H.T
 local View = {}
@@ -50,7 +51,14 @@ View.draw = function(g)
       w = S.w - 2 * UI.M,
       h = 48,
       action = function()
-        PREFS.delete_source(S.editing)
+        local label = src.name ~= '' and src.name or src.url
+        ALERT.yesno({
+          title = T('settings.delete'),
+          message = T('settings.delete_confirm', { name = label }),
+          on_yes = function()
+            PREFS.delete_source(S.editing)
+          end,
+        })
       end,
     }
   end

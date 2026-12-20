@@ -54,6 +54,7 @@ return {
     add_source = 'إضافة مصدر',
     new_source = 'مصدر جديد',
     delete = 'حذف',
+    delete_confirm = 'Delete {name}?',
     edit = 'تعديل',
     name = 'الاسم',
     sources = 'المصادر',

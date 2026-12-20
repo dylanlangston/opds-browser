@@ -54,6 +54,7 @@ return {
     add_source = 'Thêm nguồn',
     new_source = 'Nguồn mới',
     delete = 'Xóa',
+    delete_confirm = 'Delete {name}?',
     edit = 'Sửa',
     name = 'Tên',
     sources = 'Nguồn',

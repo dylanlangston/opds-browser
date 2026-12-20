@@ -88,6 +88,7 @@ end
 Prefs.clear_cache = function()
   COVERCACHE.clear()
   COVERS.clear()
+  S.cache_count = 0
   H.invalidate()
 end
 
