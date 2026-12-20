@@ -27,6 +27,9 @@ return {
     prev = 'Trước',
     retry = 'Thử lại',
     too_large = 'Trang danh mục quá lớn',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Không có kết quả',

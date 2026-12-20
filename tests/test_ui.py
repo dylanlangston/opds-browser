@@ -463,9 +463,21 @@ class Browse(unittest.TestCase):
             return 200, fixture('gutenberg_root.opds'), {}
 
         host, _ = boot(catalog({ROOT_URL: flaky}))
-        self.assertTrue(any('Error' in t for t in host.texts()), host.texts())
+        self.assertIn('Server error 500', host.texts())
         host.tap_label('Try again')
         self.assertIn('Popular', host.texts())
+
+
+    def test_http_errors_are_localized(self):
+        host, _ = boot(catalog({ROOT_URL: (404, b'not found', {})}), enter=False)
+        tap_first_source(host)
+        self.assertIn('Server error 404', host.texts())
+
+    def test_missing_catalog_address_is_explained(self):
+        stored = 'v=2\nactive=1\nfolder=Downloads\ns.1.name=Empty\ns.1.url=\n'
+        host, _ = boot(catalog({}), settings=stored, enter=False)
+        host.tap_label('Empty')
+        self.assertIn('No catalog address', host.texts())
 
     def test_failed_search_explains_itself(self):
         routes = {
@@ -476,7 +488,7 @@ class Browse(unittest.TestCase):
         host, _ = boot(catalog(routes))
         host.tap_label('Book, author, subject…')
         host.type_text('alice')
-        self.assertTrue(any('Error' in t for t in host.texts()), host.texts())
+        self.assertIn('Server error 500', host.texts())
 
     def test_failed_download_leaves_no_partial_file(self):
         routes = {

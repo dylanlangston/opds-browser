@@ -27,6 +27,9 @@ return {
     prev = '上一页',
     retry = '重试',
     too_large = '目录页面过大',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = '没有结果',

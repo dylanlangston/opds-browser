@@ -27,6 +27,9 @@ return {
     prev = 'Önceki',
     retry = 'Tekrar dene',
     too_large = 'Katalog sayfası çok büyük',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Sonuç yok',

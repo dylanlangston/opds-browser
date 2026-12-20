@@ -27,6 +27,9 @@ return {
     prev = '이전',
     retry = '다시 시도',
     too_large = '카탈로그 페이지가 너무 큽니다',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = '결과 없음',

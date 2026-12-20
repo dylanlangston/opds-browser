@@ -27,6 +27,9 @@ return {
     prev = 'Précédent',
     retry = 'Réessayer',
     too_large = 'Page de catalogue trop grande',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Aucun résultat',

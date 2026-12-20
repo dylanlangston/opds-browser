@@ -27,6 +27,9 @@ return {
     prev = 'Sebelumnya',
     retry = 'Coba lagi',
     too_large = 'Halaman katalog terlalu besar',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Tidak ada hasil',

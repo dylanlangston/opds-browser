@@ -27,6 +27,9 @@ return {
     prev = 'Předchozí',
     retry = 'Zkusit znovu',
     too_large = 'Stránka katalogu je příliš velká',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Žádné výsledky',

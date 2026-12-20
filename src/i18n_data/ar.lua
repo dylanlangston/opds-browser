@@ -27,6 +27,9 @@ return {
     prev = 'السابق',
     retry = 'إعادة المحاولة',
     too_large = 'صفحة الفهرس كبيرة جدًا',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'لا نتائج',

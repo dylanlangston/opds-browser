@@ -27,6 +27,9 @@ return {
     prev = '前へ',
     retry = '再試行',
     too_large = 'カタログページが大きすぎます',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = '結果なし',

@@ -27,6 +27,9 @@ return {
     prev = '上一頁',
     retry = '重試',
     too_large = '目錄頁面過大',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = '沒有結果',

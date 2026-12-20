@@ -27,6 +27,9 @@ return {
     prev = 'Előző',
     retry = 'Újra',
     too_large = 'A katalógusoldal túl nagy',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Nincs találat',

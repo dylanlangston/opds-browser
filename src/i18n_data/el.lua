@@ -27,6 +27,9 @@ return {
     prev = 'Προηγούμενο',
     retry = 'Δοκιμή ξανά',
     too_large = 'Η σελίδα του καταλόγου είναι πολύ μεγάλη',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Κανένα αποτέλεσμα',

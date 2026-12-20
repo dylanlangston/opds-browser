@@ -27,6 +27,9 @@ return {
     prev = 'Föregående',
     retry = 'Försök igen',
     too_large = 'Katalogsidan är för stor',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'Inga resultat',

@@ -27,6 +27,9 @@ return {
     prev = 'ก่อนหน้า',
     retry = 'ลองอีกครั้ง',
     too_large = 'หน้าของแคตตาล็อกใหญ่เกินไป',
+    no_url = 'No catalog address',
+    io = 'Could not read or write a file',
+    http = 'Server error {status}',
   },
   search = {
     empty = 'ไม่พบผลลัพธ์',

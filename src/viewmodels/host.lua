@@ -24,14 +24,24 @@ H.error_text = function(err)
   if err == 'too_large' then
     return T('nav.too_large')
   end
-  if err == 'network' then
+  if err == 'network' or err == 'too_many_redirects' then
     return T('nav.network')
+  end
+  if err == 'no_url' then
+    return T('nav.no_url')
+  end
+  if err == 'io_error' then
+    return T('nav.io')
   end
   if err == 'empty' then
     return T('nav.empty')
   end
   if err == 'malformed' or err == 'not_feed' or err == 'bad_feed' then
     return T('nav.not_feed')
+  end
+  local code = type(err) == 'string' and err:match('^http_(%d+)$')
+  if code then
+    return T('nav.http', { status = code })
   end
   return T('nav.error', { err = err })
 end
