@@ -138,3 +138,47 @@ Stream.cancel(wt)
 local okc = cw:write('abcd')
 eq(okc, nil, 'a cancelled writer refuses writes')
 eq(select(2, cw:close()), 'cancelled', 'close reports cancellation')
+
+local bytes = Stream.bytes(ctx, 'big.bin', { chunk = 1024 })
+eq(bytes:size(), 131072, 'bytes reports the file size')
+eq(bytes:byte(1), string.byte('0'), 'byte reads the first byte')
+eq(bytes:byte(1025), string.byte('0'), 'byte reloads the next window')
+eq(bytes:sub(1000, 1100), big:sub(1000, 1100), 'sub spans a window reload')
+eq(bytes:sub(130000, 200000), big:sub(130000), 'sub clamps at the end')
+eq(bytes:sub(10, 5), '', 'reversed range is empty')
+eq(bytes:byte(0), nil, 'byte below range is nil')
+eq(bytes:byte(200000), nil, 'byte past the end is nil')
+eq(Stream.bytes(ctx, 'missing.bin'):sub(1, 4), '', 'missing file yields empty bytes')
+eq(Stream.bytes(ctx, 'big.bin'):sub(5, 8), big:sub(5, 8), 'sub works before any byte call')
+
+store['tiny.bin'] = 'abc'
+local tiny = Stream.bytes(ctx, 'tiny.bin', { chunk = 2 })
+eq(tiny:sub(1, 10), 'abc', 'short chunked sub returns available bytes')
+eq(tiny:byte(3), string.byte('c'), 'short chunked byte')
+
+local real_read = files.read
+files.read = function()
+  return nil
+end
+local broken = Stream.bytes(ctx, 'big.bin', { chunk = 512 })
+eq(broken:byte(1), nil, 'failed read yields nil byte')
+eq(broken:sub(1, 10), '', 'failed read yields empty sub')
+files.read = real_read
+
+local real_write = files.write
+files.write = function()
+  return nil, 'disk full'
+end
+local fail_writer = Stream.writer(ctx, 'fail.bin', { chunk = 1 })
+local fwok, fwerr = fail_writer:write('abc')
+eq(fwok, nil, 'writer propagates nil host write result')
+eq(fwerr, 'write_failed', 'writer reports write_failed')
+files.write = real_write
+
+files.write = function()
+  return false
+end
+local false_writer = Stream.writer(ctx, 'fail.bin', { chunk = 1 })
+local ffok = false_writer:write('abc')
+eq(ffok, nil, 'writer propagates false host write result')
+files.write = real_write

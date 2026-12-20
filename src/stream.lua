@@ -226,7 +226,7 @@ function Stream.Writer:flush()
   else
     ok, err = pcall(files.append, files, self.name, data)
   end
-  if not ok or err == false then
+  if not ok or err == false or err == nil then
     return nil, 'write_failed'
   end
   self.written = self.written + #data
