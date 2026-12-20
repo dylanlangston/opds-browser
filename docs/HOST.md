@@ -41,7 +41,15 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   `folder` exist.** Reads are capped at 64 KB per call; larger reads return nil
   instead of truncating.
 - **The native image decoder handles small JPEG/PNG/BMP.** It rejects WebP and
-  a 1400x2100 JPEG (returns nil); Lua codecs cover those cases.
+  a 1400x2100 JPEG (returns nil); Lua codecs cover those cases. Cover decoding
+  only hands files up to 64 KB to the native decoder and passes `max_w`/`max_h`
+  options; the harness models both limits.
+- **Folder handles** have been verified for `exists`, `write`, `append`, `size`
+  and `remove`; `read`/`list` are used only when present (redownload staging
+  falls back to direct writes otherwise). Whether `ctx.files:list()` and
+  folder accounting recurse into subfolders is not verified yet; the cover
+  quota guard works from the entries it can see and keeps its own pack files
+  bounded independently.
 
 ## Dark mode and images
 

@@ -51,13 +51,13 @@ they move through bounded chunks, decode in slices and can be cancelled.
 
 ## Caches
 
-Cover PNGs are stored byte-for-byte (8-bit grayscale, no quality loss) in an
-append-only two-pack store (`src/packstore.lua`, `pack1.bin`/`pack2.bin`) with
+Cover PNGs (8-bit grayscale, no quality loss) and small raw PNG/BMP covers are
+stored byte-for-byte in an append-only two-pack store (`src/packstore.lua`, `pack1.bin`/`pack2.bin`) with
 an LRU index in `cpack.idx`: the host file API has no random write or
 truncate, so records are appended and the index maps keys to offset/length.
 `Covercache` (in `src/viewmodels/covercache.lua`) touches entries on load and
-evicts least-recently-used ones when the entry count (2048) or byte cap (32 MB,
-SD storage - not RAM) is reached. The index is held in flat arrays (sorted keys
+evicts least-recently-used ones when the entry count (2048), the byte cap
+(32 MB, SD storage - not RAM) or the per-record cap (256 KB) is reached. The index is held in flat arrays (sorted keys
 plus parallel offset/length/stamp arrays) to respect the ~1 MB InkApp heap. Dead bytes are reclaimed by compacting live records into the
 alternate pack (checkpointed so compaction can yield), writing the index, then
 removing the old pack. A quota guard evicts covers if the app folder approaches

@@ -1,6 +1,6 @@
 local Canvas = {}
 
-local unpack = table.unpack or unpack
+local unpack = rawget(table, 'unpack') or unpack
 
 Canvas.COLOR_KEYS = {
   text = 4,
@@ -22,7 +22,7 @@ local SHIFT = {
   pattern = { 1, 2 },
 }
 
-Canvas.with_color = function(o, color)
+local with_color = function(o, color)
   local out = {}
   if o then
     for k, v in pairs(o) do
@@ -101,7 +101,7 @@ Canvas.proxy = function(g, dark, inset, host_dark)
             if n < color then
               n = color
             end
-            args[color] = Canvas.with_color(args[color], dark_color(name, args[color]))
+            args[color] = with_color(args[color], dark_color(name, args[color]))
           end
           return g[name](g, unpack(args, 1, n))
         end

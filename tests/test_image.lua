@@ -10,8 +10,6 @@ eq(Image.format('<?xml version="1.0"?><svg>'), 'svg', 'xml wrapped svg')
 eq(Image.format('<!DOCTYPE html><html>'), 'html', 'html')
 eq(Image.format('not an image'), nil, 'unknown')
 eq(Image.format(''), nil, 'empty')
-eq(Image.format('\255\216\255'), 'jpeg', 'jpeg magic')
-eq(Image.format('RIFF\0\0\0\0WEBPVP8 '), 'webp', 'webp magic')
 
 local WebP = dofile('src/image/webp.lua')
 local riff = function(kind, body)
@@ -131,10 +129,6 @@ check(truncated ~= nil, 'a truncated graphic-control extension is survived')
 eq(#truncated.frames, 0, 'and yields no frame')
 
 local Meta = dofile('src/image/jpeg/meta.lua')
-local function seg(m, body)
-  local n = #body + 2
-  return '\255' .. string.char(m, math.floor(n / 256), n % 256) .. body
-end
 local bad_dqt = '\255\216' .. seg(0xDB, '\16' .. string.rep('\1', 64)) .. '\255\217'
 local dq_meta, dq_err = Meta.parse(bad_dqt)
 eq(dq_meta, nil, '16-bit quant tables are rejected')

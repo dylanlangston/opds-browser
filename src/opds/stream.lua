@@ -59,22 +59,22 @@ Stream.parse = function(text, base)
     return hit
   end
 
-  local add_text = function(n, text)
+  local add_text = function(n, value)
     local have = field_bytes[n] or 0
     if have >= Stream.MAX_FIELD_BYTES then
       return
     end
     local room = Stream.MAX_FIELD_BYTES - have
-    if #text > room then
-      text = text:sub(1, room)
+    if #value > room then
+      value = value:sub(1, room)
     end
     local parts = field_parts[n]
     if not parts then
       parts = {}
       field_parts[n] = parts
     end
-    parts[#parts + 1] = text
-    field_bytes[n] = have + #text
+    parts[#parts + 1] = value
+    field_bytes[n] = have + #value
   end
 
   local handler = {}
