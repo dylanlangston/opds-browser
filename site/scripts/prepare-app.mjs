@@ -30,10 +30,10 @@ for (const name of [
   '01-home.png',
   '03-shelf.png',
   '05-book-detail.png',
+  '10-list-covers.png',
   '11-dark-mode.png',
   '12-turkish.png',
   '15-arabic.png',
-  '16-cover-formats.png',
 ]) {
   copyAsset(join(repoRoot, 'screenshots', name), join(shots, name));
 }

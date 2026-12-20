@@ -37,7 +37,7 @@ with you: browse, search, preview a book and download it straight to the reader.
 2. Copy it to the root of the SD card.
 3. On the reader open **All Files** (with the **All** filter), tap the package
    and choose **Install**.
-4. Open it from the side drawer's **Ink App** row.
+4. Open **InkApp** from the side drawer, then tap **OPDS Browser**.
 
 Works with Calibre-Web, Project Gutenberg, Wolne Lektury and other standard
 OPDS catalogs, with basic auth, relative links and pagination.
