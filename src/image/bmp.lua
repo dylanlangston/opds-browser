@@ -78,6 +78,12 @@ BMP.open = function(value, opts)
   if compression ~= 0 or width < 1 or height == 0 then
     return nil, 'unsupported'
   end
+  if dib < 40 or 14 + dib > src:size() then
+    return nil, 'bad_header'
+  end
+  if offset < 14 + dib or offset > src:size() then
+    return nil, 'bad_offset'
+  end
   if bpp ~= 8 and bpp ~= 24 and bpp ~= 32 then
     return nil, 'unsupported'
   end
