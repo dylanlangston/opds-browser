@@ -267,6 +267,7 @@ for _, bad in ipairs({ '{', '{"a":}', '{"a":1} trailing', '"bad\\q"', '[1,]', '{
   eq(parsed, nil, 'malformed JSON refused: ' .. bad)
   eq(why, 'malformed', 'malformed reason: ' .. bad)
 end
+check(Json.MAX_BYTES >= 512 * 1024, 'JSON cap fits real public catalogs')
 local _, big_err = OPDS2.parse(string.rep(' ', Json.MAX_BYTES + 1), 'https://x.org/')
 eq(big_err, 'too_large', 'oversized JSON input refused before decode')
 local _, non_string = OPDS2.parse(123, 'https://x.org/')

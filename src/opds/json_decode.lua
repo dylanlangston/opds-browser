@@ -9,7 +9,7 @@ local NULL = setmetatable({}, {
 })
 
 Decode.NULL = NULL
-Decode.MAX_BYTES = 262144
+Decode.MAX_BYTES = 1048576
 Decode.MAX_DEPTH = 64
 
 local parse_value
