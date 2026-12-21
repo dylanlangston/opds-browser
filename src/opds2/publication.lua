@@ -6,6 +6,8 @@ local Html = dofile('src/html.lua')
 
 local Publication = {}
 
+Publication.MAX_OPEN_ACCESS = 4
+
 local name_of = function(value, null)
   if type(value) == 'string' then
     return value
@@ -67,6 +69,23 @@ local summary_of = function(meta, null)
   return Util.clip(Html.to_text(Util.clip(text, Util.MAX_SUMMARY)), Util.MAX_SUMMARY)
 end
 
+local offer_rel = function(props, null)
+  if type(props) ~= 'table' or props == null then
+    return nil
+  end
+  local edition = Util.get(props, 'edition', null)
+  local offer = edition and Util.get(edition, 'offer', null) or Util.get(props, 'offer', null)
+  if type(offer) == 'table' and offer ~= null then
+    local rel = Util.get(offer, 'rel', null)
+    if type(rel) == 'string' then
+      return rel
+    end
+  elseif type(offer) == 'string' then
+    return offer
+  end
+  return nil
+end
+
 Publication.parse = function(raw, base, null)
   if type(raw) ~= 'table' or raw == null then
     return nil
@@ -82,6 +101,7 @@ Publication.parse = function(raw, base, null)
     id = identifier_of(meta, null),
     links = links,
     acquisitions = Acquisition.select(links, null),
+    open_access = {},
   }
   if entry.summary == '' then
     for _, link in ipairs(links) do
@@ -90,6 +110,21 @@ Publication.parse = function(raw, base, null)
         entry.summary_url = link.href
         break
       end
+    end
+  end
+  for _, link in ipairs(links) do
+    if #entry.open_access >= Publication.MAX_OPEN_ACCESS then
+      break
+    end
+    local kind = type(link.type) == 'string' and link.type:lower():match('^%s*([^;%s]+)') or ''
+    local offer = offer_rel(link.properties, null)
+    if
+      kind == 'application/opds-publication+json'
+      and Links.has_rel(link, 'alternate')
+      and offer
+      and offer:lower():find('open-access', 1, true)
+    then
+      entry.open_access[#entry.open_access + 1] = link.href
     end
   end
   local full, thumb = Images.select(images)

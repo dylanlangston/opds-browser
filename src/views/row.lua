@@ -47,7 +47,8 @@ end
 Row.draw = function(g, fonts, top, e, scroll, detail, band)
   local downloadable = #(e.acquisitions or {}) > 0
   local tag = downloadable and MODELS.type_label(e.acquisitions[1].type) or nil
-  if not downloadable and not e.navigation then
+  local open_access = type(e.open_access) == 'table' and #e.open_access > 0
+  if not downloadable and not e.navigation and not open_access then
     tag = H.T('book.no_file')
   end
   local sub = e.author ~= '' and e.author or (e.summary or ''):gsub('%s+', ' ')

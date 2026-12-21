@@ -11,6 +11,7 @@ local STORE = dofile('src/store.lua')
 local COVERS = dofile('src/viewmodels/covers.lua')
 local COVERFULL = dofile('src/viewmodels/coverfull.lua')
 local BOOKSUMMARY = dofile('src/viewmodels/booksummary.lua')
+local BOOKLINKS = dofile('src/viewmodels/booklinks.lua')
 local PULSE = dofile('src/viewmodels/pulse.lua')
 
 local Catalog = {}
@@ -260,6 +261,7 @@ Catalog.back = function()
   end
   if from == 'book' then
     BOOKSUMMARY.cancel()
+    BOOKLINKS.cancel()
     COVERFULL.release()
     S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
     S.screen = S.book_from or 'feed'
@@ -316,6 +318,7 @@ Catalog.entry = function(e)
     return
   end
   BOOKSUMMARY.cancel()
+  BOOKLINKS.cancel()
   S.book_from = S.screen
   S.book = MODELS.book(e)
   S.book_scroll = 0
@@ -331,6 +334,9 @@ Catalog.entry = function(e)
   end
   if S.book.summary == '' and S.book.summary_url ~= '' then
     BOOKSUMMARY.load(S.book.summary_url)
+  end
+  if S.book.href == '' and type(e.open_access) == 'table' and #e.open_access > 0 then
+    BOOKLINKS.load(e.open_access)
   end
   H.invalidate()
 end

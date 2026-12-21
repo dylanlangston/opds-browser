@@ -256,6 +256,39 @@ local html_feed = assert(OPDS.parse_json(
 ))
 eq(html_feed.entries[1].summary, 'First & second.\n\nThird.', 'HTML description formatted as paragraphs')
 
+local open_feed = assert(OPDS.parse_json(
+  [[
+{"metadata":{"title":"Open Library"},"publications":[
+ {"metadata":{"title":"Free"},"links":[
+  {"rel":"alternate","href":"https://openlibrary.org/opds/books/OL1M","type":"application/opds-publication+json","properties":{"edition":{"offer":{"rel":"http://opds-spec.org/acquisition/open-access"}}}},
+  {"rel":"alternate","href":"https://archive.org/services/loans/loan/?identifier=borrow","type":"application/opds-publication+json","properties":{"edition":{"offer":{"rel":"http://opds-spec.org/acquisition/borrow"}}}},
+  {"rel":"alternate","href":"https://openlibrary.org/works/OL1W.json","type":"application/json"}
+ ]}
+]}
+]],
+  'https://openlibrary.org/opds/'
+))
+eq(#open_feed.entries[1].open_access, 1, 'only open-access publication links collected')
+eq(
+  open_feed.entries[1].open_access[1],
+  'https://openlibrary.org/opds/books/OL1M',
+  'open-access publication link resolved'
+)
+
+local indirect_book = assert(OPDS2.parse(
+  [[
+{"metadata":{"title":"Indirect"},"links":[
+ {"rel":"http://opds-spec.org/acquisition/open-access","href":"https://x.org/standard.epub","type":"application/epub+zip","properties":{"availability":"available","indirectAcquisition":[{"type":"application/epub+zip"}]}}
+]}
+]],
+  'https://x.org/',
+  nil,
+  { publication = true }
+))
+eq(indirect_book.entries[1].acquisitions[1].direct, false, 'indirect acquisition marked indirect')
+local Models = dofile('src/models.lua')
+eq(Models.book(indirect_book.entries[1]).href, '', 'indirect acquisition is not offered as a direct download')
+
 local empty_feed = assert(OPDS.parse_json(
   [[
 {"metadata":{"title":"Empty","subtitle":null,"numberOfItems":null,"itemsPerPage":null,"currentPage":null},

@@ -41,6 +41,20 @@ local close_full = function()
   H.invalidate()
 end
 
+local disabled_button = function(g, f, bx, by, bw, label)
+  UI.shade(g, bx, by, bw, 44, 12)
+  g:rect(bx, by, bw, 44, { radius = 22, line_width = UI.LINE })
+  UI.text(
+    g,
+    f.medium,
+    bx + math.floor((bw - UI.width(f.medium, label)) / 2),
+    by + math.floor((44 - f.medium.line_height) / 2) + 1,
+    label,
+    false,
+    true
+  )
+end
+
 View.draw = function(g)
   local f = S.fonts
   local b = S.book
@@ -227,19 +241,10 @@ View.draw = function(g)
       g:rect(track_x, by + 14, math.max(math.floor(track_w * ratio), 8), 16, { radius = 8, fill = true })
     end
     UI.text(g, f.medium, bx + bw - 16, by + 10, math.floor(ratio * 100) .. '%', true)
+  elseif b.href == '' and S.book_links_loading then
+    disabled_button(g, f, bx, by, bw, T('nav.loading'))
   elseif b.href == '' then
-    local label = T('book.download')
-    UI.shade(g, bx, by, bw, 44, 12)
-    g:rect(bx, by, bw, 44, { radius = 22, line_width = UI.LINE })
-    UI.text(
-      g,
-      f.medium,
-      bx + math.floor((bw - UI.width(f.medium, label)) / 2),
-      by + math.floor((44 - f.medium.line_height) / 2) + 1,
-      label,
-      false,
-      true
-    )
+    disabled_button(g, f, bx, by, bw, T('book.download'))
   else
     UI.button(g, f, bx, by, bw, 44, T('book.download'), { radius = 22 })
     S.hits[#S.hits + 1] = { x = bx, y = by, w = bw, h = 44, action = DOWNLOAD.start }

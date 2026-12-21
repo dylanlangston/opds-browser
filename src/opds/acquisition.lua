@@ -60,8 +60,14 @@ local html_like = function(link)
 end
 
 local has_indirect = function(link)
-  local list = link and (link.indirect or link.indirect_acquisitions)
-  return list ~= nil and #list > 0
+  if not link then
+    return false
+  end
+  if link.indirect == true then
+    return true
+  end
+  local list = link.indirect_acquisitions or link.indirect_acquisition or link.indirect
+  return type(list) == 'table' and #list > 0
 end
 
 Acquisition.is = function(link)

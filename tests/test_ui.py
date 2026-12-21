@@ -804,6 +804,209 @@ class Browse(unittest.TestCase):
         downloads = workdir / 'user' / 'Downloads'
         self.assertFalse(downloads.exists() and list(downloads.iterdir()))
 
+    def test_opds2_open_access_links_resolve_to_direct_download(self):
+        root_url = 'https://openlibrary.example/opds/catalog.json'
+        edition_url = 'https://openlibrary.example/opds/books/OL1M'
+        archive_url = 'https://archive.org/services/loans/loan/?action=webpub&identifier=free&opds=1'
+        borrow_url = 'https://archive.org/services/loans/loan/?action=webpub&identifier=borrow&opds=1'
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        feed = json.dumps({
+            'metadata': {'title': 'Open Library'},
+            'publications': [
+                {
+                    'metadata': {'title': 'Free Book', 'author': 'Author'},
+                    'links': [
+                        {
+                            'rel': 'alternate',
+                            'href': edition_url,
+                            'type': 'application/opds-publication+json',
+                            'properties': {
+                                'edition': {
+                                    'offer': {'rel': 'http://opds-spec.org/acquisition/open-access'}
+                                }
+                            },
+                        },
+                        {
+                            'rel': 'alternate',
+                            'href': archive_url,
+                            'type': 'application/opds-publication+json',
+                            'properties': {
+                                'edition': {
+                                    'offer': {'rel': 'http://opds-spec.org/acquisition/open-access'}
+                                }
+                            },
+                        },
+                        {
+                            'rel': 'alternate',
+                            'href': borrow_url,
+                            'type': 'application/opds-publication+json',
+                            'properties': {
+                                'edition': {
+                                    'offer': {'rel': 'http://opds-spec.org/acquisition/borrow'}
+                                }
+                            },
+                        },
+                    ],
+                },
+                {
+                    'metadata': {'title': 'Borrow Book', 'author': 'Author'},
+                    'links': [{
+                        'rel': 'alternate',
+                        'href': borrow_url,
+                        'type': 'application/opds-publication+json',
+                        'properties': {
+                            'edition': {
+                                'offer': {'rel': 'http://opds-spec.org/acquisition/borrow'}
+                            }
+                        },
+                    }],
+                },
+            ],
+        }).encode()
+        edition = json.dumps({
+            'metadata': {'title': 'Free Book'},
+            'links': [{
+                'rel': 'http://opds-spec.org/acquisition/open-access',
+                'href': 'https://standard.example/free.epub',
+                'type': 'application/epub+zip',
+                'properties': {
+                    'availability': 'available',
+                    'indirectAcquisition': [{'type': 'application/epub+zip'}],
+                },
+            }],
+        }).encode()
+        archive = json.dumps({
+            'metadata': {'title': 'Free Book'},
+            'links': [
+                {
+                    'rel': 'http://opds-spec.org/acquisition/open-access',
+                    'href': 'https://archive.example/details/free',
+                    'type': 'text/html',
+                    'properties': {'availability': {'state': 'ready'}},
+                },
+                {
+                    'rel': 'http://opds-spec.org/acquisition/open-access',
+                    'href': 'https://archive.example/download/free.epub',
+                    'type': 'application/epub+zip',
+                    'properties': {'availability': {'state': 'ready'}},
+                },
+                {
+                    'rel': 'http://opds-spec.org/acquisition/open-access',
+                    'href': 'https://archive.example/download/free.pdf',
+                    'type': 'application/pdf',
+                    'properties': {'availability': {'state': 'ready'}},
+                },
+            ],
+        }).encode()
+        log = []
+        routes = {
+            root_url: (200, feed, {'content-type': 'application/opds+json'}),
+            edition_url: (200, edition, {'content-type': 'application/opds-publication+json'}),
+            archive_url: (200, archive, {'content-type': 'application/opds-publication+json'}),
+            'https://archive.example/download/free.epub': (200, payload, {}),
+        }
+        host, workdir = boot(catalog(routes, log), settings=settings_text(root_url))
+        texts = host.texts()
+        self.assertIn('Free Book', texts)
+        self.assertEqual(texts.count('No downloadable file'), 1, 'only the borrow-only row is marked')
+        self.assertNotIn(borrow_url, [url for url, _ in log])
+        host.tap_label('Free Book')
+        self.assertIn('Download', host.texts())
+        host.tap_label('Download')
+        saved = list((workdir / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].name, 'Free Book.epub')
+        self.assertEqual(saved[0].read_bytes(), payload)
+        self.assertIn(archive_url, [url for url, _ in log])
+
+    def test_opds2_open_library_archive_item_prefers_metadata_epub(self):
+        root_url = 'https://openlibrary.example/opds/catalog.json'
+        edition_url = 'https://openlibrary.example/opds/books/OL1M'
+        archive_url = 'https://archive.org/services/loans/loan/?action=webpub&identifier=mrsdallowayharbr0000virg&opds=1'
+        metadata_url = 'https://archive.org/metadata/mrsdallowayharbr0000virg/files'
+        epub_url = 'https://archive.org/download/mrsdallowayharbr0000virg/mrsdallowayharbr0000virg.epub'
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        feed = json.dumps({
+            'metadata': {'title': 'Open Library'},
+            'publications': [{
+                'metadata': {'title': 'Mrs. Dalloway', 'author': 'Virginia Woolf'},
+                'links': [
+                    {
+                        'rel': 'alternate',
+                        'href': edition_url,
+                        'type': 'application/opds-publication+json',
+                        'properties': {
+                            'edition': {
+                                'offer': {'rel': 'http://opds-spec.org/acquisition/open-access'}
+                            }
+                        },
+                    },
+                    {
+                        'rel': 'alternate',
+                        'href': archive_url,
+                        'type': 'application/opds-publication+json',
+                        'properties': {
+                            'edition': {
+                                'offer': {'rel': 'http://opds-spec.org/acquisition/open-access'}
+                            }
+                        },
+                    },
+                ],
+            }],
+        }).encode()
+        archive = json.dumps({
+            'metadata': {'title': 'Mrs. Dalloway. Harbrace Modern Classics'},
+            'links': [
+                {
+                    'rel': 'http://opds-spec.org/acquisition/open-access',
+                    'href': 'https://archive.org/details/mrsdallowayharbr0000virg?view=theater',
+                    'type': 'text/html',
+                    'properties': {'availability': {'state': 'ready'}},
+                },
+                {
+                    'rel': 'http://opds-spec.org/acquisition/open-access',
+                    'href': 'https://archive.org/download/mrsdallowayharbr0000virg/mrsdallowayharbr0000virg.pdf',
+                    'type': 'application/pdf',
+                    'properties': {'availability': {'state': 'ready'}},
+                },
+            ],
+        }).encode()
+        metadata = json.dumps({
+            'result': [
+                {
+                    'name': 'mrsdallowayharbr0000virg.pdf',
+                    'format': 'Text PDF',
+                    'size': '12061152',
+                },
+                {
+                    'name': 'mrsdallowayharbr0000virg.epub',
+                    'format': 'EPUB',
+                    'size': str(len(payload)),
+                },
+            ],
+        }).encode()
+        log = []
+        routes = {
+            root_url: (200, feed, {'content-type': 'application/opds+json'}),
+            archive_url: (200, archive, {'content-type': 'application/opds-publication+json'}),
+            metadata_url: (200, metadata, {'content-type': 'application/json'}),
+            epub_url: (200, payload, {}),
+        }
+        host, workdir = boot(catalog(routes, log), settings=settings_text(root_url))
+        host.tap_label('Mrs. Dalloway')
+        texts = host.texts()
+        self.assertIn('EPUB', ' '.join(texts))
+        self.assertIn('Download', texts)
+        host.tap_label('Download')
+        saved = list((workdir / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].name, 'Mrs. Dalloway.epub')
+        self.assertEqual(saved[0].read_bytes(), payload)
+        urls = [url for url, _ in log]
+        self.assertIn(archive_url, urls)
+        self.assertIn(metadata_url, urls)
+        self.assertNotIn(edition_url, urls, 'the archive edition is used without fetching other editions')
+
     def test_opds2_nested_navigation_uses_link_title_when_feed_title_repeats(self):
         root_url = 'https://openlibrary.example/opds/catalog.json'
         category_url = 'https://openlibrary.example/opds/sci-fi'

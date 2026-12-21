@@ -48,9 +48,11 @@ npm run preview  # preview the production build
   `Access-Control-Allow-Headers`.
 - **Open Library:** its OPDS 2.0 search results are often borrow-only or
   web-only, without a direct acquisition link; those rows are marked as having
-  no downloadable file. Opening one still shows its cover, metadata and
-  description (loading the work JSON when the feed has no description), with
-  the Download button disabled.
+  no downloadable file. Open-access results resolve their linked Internet
+  Archive item and download its EPUB (or PDF) directly. Opening a borrow-only
+  result still shows its cover, metadata and description (loading the work JSON
+  when the feed has no description), with the Download button disabled.
+  Archive.org borrowing is not supported in the emulator.
 - **Color preferences:** the page has a light/dark/auto theme toggle in the
   top bar (`src/theme.ts`, persisted in `localStorage`). Auto follows
   `prefers-color-scheme`; an explicit choice overrides it for the whole page.
