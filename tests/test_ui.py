@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -699,6 +700,221 @@ class Browse(unittest.TestCase):
 
     def test_malformed_feed_shows_an_error(self):
         host, _ = boot(catalog({ROOT_URL: (200, b'<feed><entry>broken', {})}))
+        texts = host.texts()
+        self.assertIn('This address is not an OPDS catalog', texts)
+        self.assertIn('Try again', texts)
+
+    def test_opds2_feed_by_content_type_opens_navigation_and_publication(self):
+        log = []
+        root_url = 'https://example.org/opds/'
+        nav = json.dumps({
+            'metadata': {'title': 'New Shelf'},
+            'publications': [{
+                'metadata': {'title': 'Nav Book', 'author': 'N. Author'},
+                'links': [{
+                    'rel': 'download',
+                    'href': 'https://example.org/nav.epub',
+                    'type': 'application/epub+zip',
+                }],
+            }],
+        }).encode()
+        payload = b'PK\x03\x04' + b'epub data ' * 200
+        routes = {
+            root_url: (200, fixture('opds2_feed.json'), {'content-type': 'application/opds+json'}),
+            'https://example.org/new': (200, nav, {'content-type': 'application/opds+json'}),
+            'https://example.org/covers/moby.jpg': (200, jpeg(), {}),
+            'https://example.org/covers/moby-small.png': (200, png(), {}),
+            'https://example.org/books/moby.epub': (200, payload, {}),
+        }
+        host, work = boot(catalog(routes, log), settings=settings_text(root_url))
+        texts = host.texts()
+        self.assertIn('OPDS 2 Test Catalog', texts)
+        for title in ('New Publications', 'Popular', 'Moby-Dick', 'Multi Author',
+                      'Null Fields', 'Grouped Nav', 'Grouped Book'):
+            self.assertIn(title, texts)
+        feed_accepts = [h.get('Accept', '') for u, h in log if u == root_url]
+        self.assertTrue(feed_accepts)
+        self.assertIn('application/opds+json', feed_accepts[0])
+        self.assertIn('application/atom+xml', feed_accepts[0])
+        self.assertIn('image', kinds(host))
+        host.tap_label('New Publications')
+        self.assertIn('New Shelf', host.texts())
+        self.assertIn('Nav Book', host.texts())
+        host.key('back')
+        self.assertIn('OPDS 2 Test Catalog', host.texts())
+        host.tap_label('Moby-Dick')
+        self.assertIn('Download', host.texts())
+        self.assertIn('Herman Melville', ' '.join(host.texts()))
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].name, 'Moby-Dick.epub')
+        self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_opds2_json_is_sniffed_without_a_json_content_type(self):
+        for headers in ({}, {'content-type': 'application/octet-stream'}):
+            with self.subTest(headers=headers):
+                url = 'https://min.example/opds'
+                routes = {url: (200, fixture('opds2_minimal.json'), headers)}
+                host, _ = boot(catalog(routes), settings=settings_text(url))
+                self.assertIn('Minimal OPDS 2', host.texts())
+                self.assertIn('Plain Book', host.texts())
+
+    def test_opds2_fallback_parser_when_native_json_is_missing(self):
+        url = 'https://min.example/opds'
+        routes = {url: (200, fixture('opds2_minimal.json'), {'content-type': 'application/opds+json'})}
+        host, _ = boot(catalog(routes), settings=settings_text(url), enter=False)
+        host.g.ctx[b'json'] = None
+        tap_first_source(host)
+        texts = host.texts()
+        self.assertIn('Minimal OPDS 2', texts)
+        self.assertIn('Plain Book', texts)
+
+    def test_opds2_search_template_and_covers(self):
+        root_url = 'https://example.org/opds/index.json'
+        search_url = 'https://example.org/opds/search?query=alice'
+        root = json.dumps({
+            'metadata': {'title': 'Search Catalog'},
+            'links': [{
+                'rel': 'search',
+                'href': 'https://example.org/opds/search{?query}',
+                'type': 'application/opds+json',
+                'templated': True,
+            }],
+            'navigation': [{
+                'title': 'Browse',
+                'href': 'https://example.org/opds/all',
+                'type': 'application/opds+json',
+            }],
+        }).encode()
+        results = json.dumps({
+            'metadata': {'title': 'Search: alice'},
+            'publications': [{
+                'metadata': {'title': 'Alice JSON', 'author': {'name': 'Lewis Carroll'}},
+                'links': [{
+                    'rel': 'download',
+                    'href': 'https://example.org/books/alice.epub',
+                    'type': 'application/epub+zip',
+                }],
+                'images': [{
+                    'href': 'https://example.org/covers/alice.jpg',
+                    'type': 'image/jpeg',
+                    'width': 120,
+                    'height': 180,
+                }],
+            }],
+        }).encode()
+        log = []
+        routes = {
+            root_url: (200, root, {'content-type': 'application/opds+json'}),
+            search_url: (200, results, {'content-type': 'application/opds+json'}),
+            'https://example.org/covers/alice.jpg': (200, jpeg(), {}),
+        }
+        host, _ = boot(catalog(routes, log), settings=settings_text(root_url))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        texts = host.texts()
+        self.assertIn('Alice JSON', texts)
+        self.assertIn('Lewis Carroll', texts)
+        self.assertIn('image', kinds(host))
+        self.assertTrue(any(u == search_url for u, _ in log), log)
+
+    def test_opds2_json_pages_locally(self):
+        root_url = 'https://example.org/opds/index.json'
+        publications = [{
+            'metadata': {'title': f'Page Book {i}'},
+            'links': [{
+                'rel': 'download',
+                'href': f'https://example.org/{i}.epub',
+                'type': 'application/epub+zip',
+            }],
+        } for i in range(1, 11)]
+        root = json.dumps({'metadata': {'title': 'Paged JSON'}, 'publications': publications}).encode()
+        routes = {root_url: (200, root, {'content-type': 'application/opds+json'})}
+        host, _ = boot(catalog(routes), settings=settings_text(root_url))
+        texts = host.texts()
+        self.assertIn('Page Book 1', texts)
+        self.assertFalse(any('Page Book 8' in t for t in texts), texts)
+        self.assertIn('Next', texts)
+        host.tap_label('Next')
+        texts = host.texts()
+        self.assertIn('Page Book 8', texts)
+        self.assertNotIn('Page Book 1', texts)
+        self.assertIn('2/2', texts)
+        host.tap_label('Previous')
+        self.assertIn('Page Book 1', host.texts())
+
+    def test_opds2_json_follows_server_next_and_previous(self):
+        root_url = 'https://example.org/opds/index.json'
+        page2_url = 'https://example.org/opds/page2.json'
+        page1 = json.dumps({
+            'metadata': {'title': 'Server Page 1'},
+            'links': [{'rel': 'next', 'href': page2_url, 'type': 'application/opds+json'}],
+            'publications': [{
+                'metadata': {'title': 'Server Book 1'},
+                'links': [{'rel': 'download', 'href': 'https://example.org/1.epub'}],
+            }],
+        }).encode()
+        page2 = json.dumps({
+            'metadata': {'title': 'Server Page 2'},
+            'links': [{'rel': 'previous', 'href': root_url, 'type': 'application/opds+json'}],
+            'publications': [{
+                'metadata': {'title': 'Server Book 2'},
+                'links': [{'rel': 'download', 'href': 'https://example.org/2.epub'}],
+            }],
+        }).encode()
+        routes = {
+            root_url: (200, page1, {'content-type': 'application/opds+json'}),
+            page2_url: (200, page2, {'content-type': 'application/opds+json'}),
+        }
+        host, _ = boot(catalog(routes), settings=settings_text(root_url))
+        self.assertIn('Server Book 1', host.texts())
+        host.tap_label('Next')
+        self.assertIn('Server Page 2', host.texts())
+        self.assertIn('Server Book 2', host.texts())
+        host.tap_label('Previous')
+        self.assertIn('Server Page 1', host.texts())
+        self.assertIn('Server Book 1', host.texts())
+
+    def test_opds2_relative_links_use_the_redirected_url(self):
+        start_url = 'https://redirect.example/start'
+        final_url = 'https://final.example/opds/feed.json'
+        shelf_url = 'https://final.example/opds/shelf.json'
+        root = json.dumps({
+            'metadata': {'title': 'Redirected Feed'},
+            'navigation': [{
+                'title': 'Shelf',
+                'href': 'shelf.json',
+                'type': 'application/opds+json',
+            }],
+        }).encode()
+        shelf = json.dumps({
+            'metadata': {'title': 'Shelf Page'},
+            'publications': [{
+                'metadata': {'title': 'Final Host Book'},
+                'links': [{'rel': 'download', 'href': 'book.epub'}],
+            }],
+        }).encode()
+        log = []
+        routes = {
+            start_url: (302, b'', {'Location': final_url}),
+            final_url: (200, root, {'content-type': 'application/opds+json'}),
+            shelf_url: (200, shelf, {'content-type': 'application/opds+json'}),
+        }
+        host, _ = boot(catalog(routes, log), settings=settings_text(start_url))
+        self.assertIn('Redirected Feed', host.texts())
+        host.tap_label('Shelf')
+        self.assertIn('Shelf Page', host.texts())
+        self.assertIn('Final Host Book', host.texts())
+        self.assertTrue(any(u == shelf_url for u, _ in log), log)
+
+    def test_malformed_json_shows_a_feed_error(self):
+        root_url = 'https://example.org/opds/'
+        routes = {
+            root_url: (200, b'{"metadata":', {'content-type': 'application/opds+json'}),
+        }
+        host, _ = boot(catalog(routes), settings=settings_text(root_url))
         texts = host.texts()
         self.assertIn('This address is not an OPDS catalog', texts)
         self.assertIn('Try again', texts)

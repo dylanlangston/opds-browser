@@ -1,33 +1,38 @@
 local XML = dofile('src/xml.lua')
 local URL = dofile('src/opds/url.lua')
 local Stream = dofile('src/opds/stream.lua')
+local Template = dofile('src/opds/template.lua')
+local Dispatch = dofile('src/opds/dispatch.lua')
+local OPDS2 = dofile('src/opds2.lua')
 
 local OPDS = {}
 
 OPDS.MAX_ENTRIES = Stream.MAX_ENTRIES
 OPDS.MAX_FEED_BYTES = Stream.MAX_FEED_BYTES
 OPDS.MAX_SEARCH_BYTES = 65536
+OPDS.MAX_JSON_BYTES = OPDS2.MAX_BYTES
 OPDS.resolve = URL.resolve
 OPDS.urlencode = URL.urlencode
-OPDS.parse = Stream.parse
+OPDS.parse = function(text, base, ctx, opts)
+  if type(text) == 'string' then
+    local head = text:match('^%s*(.)')
+    if head == '{' or head == '[' then
+      return OPDS2.parse(text, base, ctx, opts)
+    end
+  end
+  return Stream.parse(text, base)
+end
+OPDS.parse_json = OPDS2.parse
+OPDS.parse_json_file = Dispatch.parse_json_file
+OPDS.kind = Dispatch.kind
+OPDS.paginate = OPDS2.paginate
 
-OPDS.search_url = function(feed, query)
+OPDS.search_url = function(feed, query, params)
   local t = feed and feed.search
   if not t then
     return nil
   end
-  local q = OPDS.urlencode(query)
-  if t:find('{searchTerms}', 1, true) then
-    return (t:gsub('{searchTerms}', function()
-      return q
-    end))
-  end
-  if t:find('%s', 1, true) then
-    return (t:gsub('%%s', function()
-      return q
-    end))
-  end
-  return t .. q
+  return Template.search_url(t, query, params)
 end
 
 local osd_score = function(c)

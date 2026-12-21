@@ -4,7 +4,8 @@ local LOG = dofile('src/log.lua')
 
 local Net = {}
 
-Net.ACCEPT = 'application/atom+xml, application/xml;q=0.9, image/jpeg, */*;q=0.8'
+Net.ACCEPT =
+  'application/opds+json, application/opds-publication+json;q=0.9, application/atom+xml;profile=opds-catalog;q=0.9, application/atom+xml;q=0.8, application/xml;q=0.7, image/jpeg, */*;q=0.5'
 Net.MAX_REDIRECTS = 5
 Net.CHUNK = 65536
 Net.BUSY_DELAY = 150
@@ -105,6 +106,7 @@ function Net.get(ctx, url, opts, cb)
     if settled or cancelled then
       return
     end
+    final_url = target
     if not resp then
       LOG.error('net', 'no response ' .. target)
       return done(nil, 'network')

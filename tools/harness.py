@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import os
 import urllib.error
 import urllib.request
@@ -110,6 +111,12 @@ ctx.files = {
   list = function(self) return py_storage_list() end,
   size = function(self, n) return py_storage_size(n) end,
   folder = function(self, name) return py_folder(name) end,
+}
+ctx.json = {
+  null = py_json_null(),
+  decode = function(self, s)
+    return py_json_decode(s)
+  end,
 }
 ctx.net = {
   request = function(self, opts, fn)
@@ -236,7 +243,10 @@ class Host:
         self._fonts = {}
         self.L = lua54.LuaRuntime(unpack_returned_tuples=True, encoding=None)
         self.g = self.L.globals()
+        self._json_null = self.L.table()
         bridges = {
+            'py_json_null': lambda: self._json_null,
+            'py_json_decode': self.json_decode,
             'py_width': lambda: self.width,
             'py_height': lambda: self.height,
             'py_measure': self.measure,
@@ -282,6 +292,42 @@ class Host:
         self._fire = self.L.eval('function(t) on_input(ctx, t) end')
         self._leave = self.L.eval('function() on_leave() end')
         self.draw()
+
+    def json_decode(self, value):
+        if not isinstance(value, (bytes, str)):
+            raise TypeError('json decode expects a string')
+
+        def reject_constant(token):
+            raise ValueError(f'invalid constant {token}')
+
+        try:
+            text = value.decode('utf-8') if isinstance(value, bytes) else value
+            parsed = json.loads(text, parse_constant=reject_constant)
+        except Exception:
+            return None, b'invalid_argument'
+        return self.to_lua_json(parsed)
+
+    def to_lua_json(self, value):
+        if value is None:
+            return self._json_null
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return value
+        if isinstance(value, str):
+            return value.encode('utf-8')
+        if isinstance(value, list):
+            table = self.L.table()
+            for i, item in enumerate(value, 1):
+                table[i] = self.to_lua_json(item)
+            return table
+        if isinstance(value, dict):
+            table = self.L.table()
+            for key, item in value.items():
+                key = key.encode('utf-8') if isinstance(key, str) else key
+                table[key] = self.to_lua_json(item)
+            return table
+        return value
 
     def font(self, name='medium', px=None):
         size = int(px or SIZES.get(text(name), 20))

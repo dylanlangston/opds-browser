@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "title": "Standalone Book",
+    "author": { "name": "Standalone Author" },
+    "identifier": "urn:uuid:2222",
+    "description": "Solo publication document"
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "https://pub.example/opds/book.json",
+      "type": "application/opds-publication+json"
+    },
+    {
+      "rel": "download",
+      "href": "book.epub",
+      "type": "application/epub+zip"
+    }
+  ],
+  "images": [
+    {
+      "href": "cover.jpg",
+      "type": "image/jpeg",
+      "width": 300,
+      "height": 450
+    }
+  ]
+}

@@ -73,7 +73,7 @@ Catalog.fetch = function(url, on_done, slot_name)
   PULSE.start()
   H.invalidate()
   local name = slot_name or feed_name(#S.stack + 1)
-  S.feed_job = H.request(url, function(_, err, _, _, _, final)
+  S.feed_job = H.request(url, function(_, err, headers, _, _, final_url)
     if gen ~= S.feed_gen then
       return
     end
@@ -84,7 +84,23 @@ Catalog.fetch = function(url, on_done, slot_name)
       H.invalidate()
       return
     end
-    local base = final or url
+    local base = final_url or url
+    if OPDS.kind(headers, S.ctx.files, name) == 'json' then
+      local feed, why = OPDS.parse_json_file(S.ctx.files, name, base, S.ctx, headers)
+      drop_feed(name)
+      if not feed then
+        S.err = why or 'bad_feed'
+        H.invalidate()
+        return
+      end
+      OPDS.paginate(feed, PER_PAGE)
+      if on_done then
+        on_done(feed, base)
+      end
+      COVERS.queue(feed.entries)
+      H.invalidate()
+      return
+    end
     local job, why = PAGES.start(S.ctx.files, name, base, PER_PAGE)
     if not job then
       drop_feed(name)
@@ -173,7 +189,12 @@ Catalog.page = function(delta)
     return
   end
   local page = (feed.page or 1) + delta
-  local entries = PAGES.page(S.ctx.files, feed, page, PER_PAGE)
+  local entries
+  if feed.json_pages then
+    entries = feed.json_pages[page]
+  else
+    entries = PAGES.page(S.ctx.files, feed, page, PER_PAGE)
+  end
   if not entries then
     return
   end
