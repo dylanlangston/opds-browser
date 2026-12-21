@@ -233,3 +233,15 @@ end, {
 Async.cancel_all()
 check(cancelled_cleanup, 'cancel_all runs task cancellation cleanup')
 eq(Async.pending(), 0, 'cancel_all leaves no pending tasks')
+
+local saved_longtask = clock.longtask
+clock.longtask = nil
+clock.budget_calls = 0
+local ran_without_longtask = false
+Async.spawn(function()
+  ran_without_longtask = true
+  Async.checkpoint()
+end)
+check(ran_without_longtask, 'tasks run when longtask and watchdog are absent')
+check(clock.budget_calls >= 1, 'budget extends without longtask and watchdog')
+clock.longtask = saved_longtask

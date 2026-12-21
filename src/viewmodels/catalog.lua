@@ -41,7 +41,12 @@ local watch = function(method)
   end
   pcall(function()
     local task = S.ctx.longtask or S.ctx.watchdog
-    task[method](task)
+    if task and type(task[method]) == 'function' then
+      task[method](task)
+    end
+    if method == 'feed' and S.ctx.budget and type(S.ctx.budget.extend) == 'function' then
+      S.ctx.budget:extend()
+    end
   end)
 end
 local cancel = function()

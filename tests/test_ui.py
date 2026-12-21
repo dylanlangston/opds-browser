@@ -485,6 +485,32 @@ class Browse(unittest.TestCase):
         self.assertGreater(high[0], low[0], 'fullscreen reloads the cover at screen resolution')
         self.assertEqual(high, (300, 450))
 
+    def test_a_large_native_cover_above_the_old_cap_decodes(self):
+        base = jpeg(300, 450)
+        body = base + b'\0' * (270000 - len(base))
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            SHELF_URL: (200, fixture('gutenberg_search.opds'), {}),
+            BOOK_URL: (200, fixture('gutenberg_book.opds'), {}),
+            COVER_URL: (200, body, {}),
+        }
+        host, _ = boot(catalog(routes))
+        host.tap_label('Popular')
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.tap_label("Alice's Adventures in Wonderland")
+        host.draw()
+        images = [c for c in host.calls() if c[0] == b'image']
+        self.assertTrue(images, 'the 270 KB cover decodes natively for the book page')
+        low = images[-1]
+        self.assertEqual(tuple(host.images[str(low[1][b'key'])].size), (260, 390))
+        host.tap(int(low[2]) + int(low[4][b'w']) // 2,
+                 int(low[3]) + int(low[4][b'h']) // 2)
+        for _ in range(10):
+            host.advance(50)
+            host.draw()
+        full = [c for c in host.calls() if c[0] == b'image'][-1]
+        self.assertEqual(tuple(host.images[str(full[1][b'key'])].size), (300, 450))
+
     def test_fullscreen_webp_cover_decodes_larger_and_caches_it(self):
         feed = ('<feed><title>CWA</title><entry><title>Zoom Book</title>'
                 '<id>urn:uuid:11111111-2222-3333-4444-555555555555</id>'
@@ -1480,6 +1506,22 @@ class Browse(unittest.TestCase):
         self.assertNotIn('Book 1', host.texts())
         host.tap_label('Previous')
         self.assertIn('Book 1', host.texts())
+
+    def test_a_huge_feed_extends_budget_without_longtask(self):
+        parts = ['<feed><title>Huge</title>']
+        for i in range(1, 31):
+            parts.append(
+                '<entry><title>Book %d</title><content>%s</content>'
+                '<link rel="http://opds-spec.org/acquisition" href="https://books.example.com/%d.epub"/>'
+                '</entry>' % (i, 'x' * 2500, i)
+            )
+        parts.append('</feed>')
+        host, _ = boot(catalog({ROOT_URL: (200, ''.join(parts).encode(), {})}), enter=False)
+        host.g.ctx.longtask = None
+        tap_first_source(host)
+        self.assertIn('Book 1', host.texts())
+        self.assertGreater(host.longtask.count('budget'), 1, 'the scan extends the host budget as it goes')
+        self.assertNotIn('start', host.longtask, 'no longtask is started when the host lacks it')
 
     def test_a_download_with_logging_exports_a_log(self):
         payload = b'PK\x03\x04' + b'epub data ' * 400
