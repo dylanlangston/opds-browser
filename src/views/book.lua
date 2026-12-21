@@ -188,7 +188,7 @@ View.draw = function(g)
     if y + f.small.line_height > bottom then
       break
     end
-    if y + f.small.line_height > top then
+    if line ~= '' and y + f.small.line_height > top then
       UI.text(g, f.small, edge, y, line, S.rtl)
     end
     y = y + f.small.line_height

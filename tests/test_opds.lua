@@ -49,6 +49,7 @@ check(book.acquisitions[1].href:match('^https://www%.gutenberg%.org/') ~= nil, '
 check(book.acquisitions[1].type ~= nil, 'acquisition type')
 check(book.summary ~= '', 'xhtml description captured')
 check(book.summary:find('Alice', 1, true) ~= nil, 'description text kept')
+check(book.summary:find('\n\n', 1, true) ~= nil, 'xhtml paragraphs separated')
 check(book.cover ~= nil and book.cover:match('%.jpg$') ~= nil, 'book cover jpeg')
 eq(book.navigation, nil, 'a book is not navigation')
 
@@ -270,7 +271,16 @@ for i = 1, 120 do
 end
 parts[#parts + 1] = '</content></entry></feed>'
 local long = assert(OPDS.parse(table.concat(parts), 'https://x.org/'))
-eq(long.entries[1].summary, table.concat(expect), 'many xhtml text nodes stay in order')
+eq(long.entries[1].summary, table.concat(expect, '\n\n'), 'many xhtml text nodes stay in order')
+
+local html_summary = assert(OPDS.parse(
+  [[<feed><title>HTML</title><entry><title>B</title>
+  <link rel="http://opds-spec.org/acquisition" href="https://x.org/b.epub"/>
+  <content type="text/html">&lt;p&gt;Hello &amp;amp; &lt;b&gt;world&lt;/b&gt;&lt;/p&gt;&lt;p&gt;Next&lt;/p&gt;</content>
+  </entry></feed>]],
+  'https://x.org/'
+))
+eq(html_summary.entries[1].summary, 'Hello & world\n\nNext', 'escaped html summary formatted')
 
 local function tiny_entry(i, pad)
   return '<entry><title>E'

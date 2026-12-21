@@ -59,18 +59,31 @@ Text.wrap = function(font, s, width)
   if hit then
     return hit
   end
-  local lines, line = {}, ''
-  for word in tostring(s or ''):gmatch('%S+') do
-    local trial = line == '' and word or line .. ' ' .. word
-    if line ~= '' and raw(font, trial) > width then
-      lines[#lines + 1] = line
-      line = word
+  local source = tostring(s or ''):gsub('\r\n', '\n'):gsub('\r', '\n')
+  local lines = {}
+  for block in (source .. '\n'):gmatch('(.-)\n') do
+    if block:match('^%s*$') then
+      if #lines > 0 and lines[#lines] ~= '' then
+        lines[#lines + 1] = ''
+      end
     else
-      line = trial
+      local line = ''
+      for word in block:gmatch('%S+') do
+        local trial = line == '' and word or line .. ' ' .. word
+        if line ~= '' and raw(font, trial) > width then
+          lines[#lines + 1] = line
+          line = word
+        else
+          line = trial
+        end
+      end
+      if line ~= '' then
+        lines[#lines + 1] = line
+      end
     end
   end
-  if line ~= '' then
-    lines[#lines + 1] = line
+  while #lines > 0 and lines[#lines] == '' do
+    lines[#lines] = nil
   end
   if WRAP_COUNT >= WRAP_LIMIT then
     WRAP, WRAP_COUNT = setmetatable({}, { __mode = 'k' }), 0

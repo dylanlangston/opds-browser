@@ -50,7 +50,7 @@ Row.draw = function(g, fonts, top, e, scroll, detail, band)
   if not downloadable and not e.navigation then
     tag = H.T('book.no_file')
   end
-  local sub = (e.author ~= '' and e.author) or e.summary
+  local sub = e.author ~= '' and e.author or (e.summary or ''):gsub('%s+', ' ')
   if detail and detail ~= '' then
     sub = (sub and sub ~= '' and (sub .. '  ·  ') or '') .. detail
   end

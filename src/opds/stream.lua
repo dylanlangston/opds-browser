@@ -3,6 +3,7 @@ local Scan = dofile('src/xml_scan.lua')
 local XML = dofile('src/xml.lua')
 local URL = dofile('src/opds/url.lua')
 local Entry = dofile('src/opds/entry.lua')
+local Html = dofile('src/html.lua')
 local LOG = dofile('src/log.lua')
 
 local Stream = {}
@@ -43,7 +44,9 @@ Stream.parse = function(text, base)
   local root
   local root_base = base
   local summary_depth = 0
-  local summary_parts = {}
+  local summary_builder = nil
+  local summary_html_parts = nil
+  local summary_html_mode = false
   local summary_bytes = 0
   local node_count = 0
 
@@ -99,12 +102,30 @@ Stream.parse = function(text, base)
     if n == 1 then
       root_base = ebase
     end
+    local in_summary = entry and summary_depth > 0
     if name == 'content' or name == 'summary' then
       summary_depth = summary_depth + 1
+      if entry then
+        local typ = tag.attrs and tag.attrs.type and XML.unescape(tag.attrs.type):lower() or ''
+        if typ:find('html', 1, true) and not typ:find('xhtml', 1, true) and not typ:find('xml', 1, true) then
+          summary_html_mode = true
+        end
+      end
+    end
+    if
+      in_summary
+      and not summary_html_mode
+      and name ~= 'content'
+      and name ~= 'summary'
+      and summary_builder
+    then
+      summary_builder:tag(name, false)
     end
     if name == 'entry' then
       entry = Entry.new()
-      summary_parts = {}
+      summary_builder = Html.builder()
+      summary_html_parts = nil
+      summary_html_mode = false
       summary_bytes = 0
       link_stack[n] = link_stack[n - 1]
       return
@@ -171,8 +192,13 @@ Stream.parse = function(text, base)
         if #s > room then
           s = s:sub(1, room)
         end
-        summary_parts[#summary_parts + 1] = s
         summary_bytes = summary_bytes + #s
+        if summary_html_mode then
+          summary_html_parts = summary_html_parts or {}
+          summary_html_parts[#summary_html_parts + 1] = s
+        elseif summary_builder then
+          summary_builder:text(s)
+        end
       end
       return
     end
@@ -188,8 +214,13 @@ Stream.parse = function(text, base)
         if #t > room then
           t = t:sub(1, room)
         end
-        summary_parts[#summary_parts + 1] = t
         summary_bytes = summary_bytes + #t
+        if summary_html_mode then
+          summary_html_parts = summary_html_parts or {}
+          summary_html_parts[#summary_html_parts + 1] = t
+        elseif summary_builder then
+          summary_builder:text(t)
+        end
       end
       return
     end
@@ -200,6 +231,16 @@ Stream.parse = function(text, base)
   end
   function handler:endtag(tag)
     local name = lname(tag.name)
+    if
+      entry
+      and summary_depth > 0
+      and not summary_html_mode
+      and name ~= 'content'
+      and name ~= 'summary'
+      and summary_builder
+    then
+      summary_builder:tag(name, true)
+    end
     local n = #names
     local element_base = bases[n] or base
     local spec = specials[n]
@@ -224,11 +265,22 @@ Stream.parse = function(text, base)
       summary_depth = summary_depth - 1
     end
     if name == 'entry' and entry then
-      if #summary_parts > 0 then
-        entry.summary = table.concat(summary_parts)
-        summary_parts = {}
-        summary_bytes = 0
+      local summary = ''
+      if summary_html_mode and summary_html_parts and #summary_html_parts > 0 then
+        summary = Html.to_text(table.concat(summary_html_parts))
+      elseif summary_builder then
+        summary = summary_builder:finish()
       end
+      if #summary > Stream.MAX_SUMMARY_BYTES then
+        summary = summary:sub(1, Stream.MAX_SUMMARY_BYTES)
+      end
+      if summary ~= '' then
+        entry.summary = summary
+      end
+      summary_builder = nil
+      summary_html_parts = nil
+      summary_html_mode = false
+      summary_bytes = 0
       if #feed.entries < Stream.MAX_ENTRIES then
         local done = Entry.finish(entry, element_base)
         if (done.title ~= '' or done.id ~= nil) and Entry.actionable(done) then

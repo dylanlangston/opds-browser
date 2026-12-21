@@ -246,6 +246,16 @@ eq(
 )
 eq(summary_feed.entries[2].summary_url, nil, 'summary fallback not needed when description exists')
 
+local html_feed = assert(OPDS.parse_json(
+  [[
+{"metadata":{"title":"HTML"},"publications":[
+ {"metadata":{"title":"Book","description":"<p>First &amp; <em>second</em>.</p><p>Third.</p>"}}
+]}
+]],
+  'https://x.org/'
+))
+eq(html_feed.entries[1].summary, 'First & second.\n\nThird.', 'HTML description formatted as paragraphs')
+
 local empty_feed = assert(OPDS.parse_json(
   [[
 {"metadata":{"title":"Empty","subtitle":null,"numberOfItems":null,"itemsPerPage":null,"currentPage":null},

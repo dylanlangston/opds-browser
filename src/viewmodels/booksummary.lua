@@ -2,6 +2,7 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local Json = dofile('src/opds/json.lua')
 local Util = dofile('src/opds2/util.lua')
+local Html = dofile('src/html.lua')
 local LOG = dofile('src/log.lua')
 
 local Summary = {}
@@ -55,7 +56,7 @@ Summary.load = function(url)
         if raw == nil or raw == null then
           raw = value.summary
         end
-        local text = text_of(raw, null)
+        local text = Html.to_text(Util.clip(text_of(raw, null), Util.MAX_SUMMARY))
         if text ~= '' then
           S.book.summary = Util.clip(text, Util.MAX_SUMMARY)
           LOG.debug('booksummary', 'loaded ' .. url)

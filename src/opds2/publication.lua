@@ -2,6 +2,7 @@ local Util = dofile('src/opds2/util.lua')
 local Links = dofile('src/opds2/links.lua')
 local Images = dofile('src/opds2/images.lua')
 local Acquisition = dofile('src/opds2/acquisition.lua')
+local Html = dofile('src/html.lua')
 
 local Publication = {}
 
@@ -63,7 +64,7 @@ local summary_of = function(meta, null)
   if type(text) ~= 'string' then
     return ''
   end
-  return Util.clip(Util.trim(text), Util.MAX_SUMMARY)
+  return Util.clip(Html.to_text(Util.clip(text, Util.MAX_SUMMARY)), Util.MAX_SUMMARY)
 end
 
 Publication.parse = function(raw, base, null)

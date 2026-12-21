@@ -778,7 +778,7 @@ class Browse(unittest.TestCase):
             'title': 'Borrow Only',
             'description': {
                 'type': '/type/text',
-                'value': 'A work description from the catalog.',
+                'value': '<p>A work description &amp; more.</p><p>Second paragraph.</p>',
             },
         }).encode()
         routes = {
@@ -792,12 +792,14 @@ class Browse(unittest.TestCase):
         self.assertNotIn('Download', texts)
         host.tap_label('Borrow Only')
         texts = host.texts()
-        self.assertIn('A work description from the catalog.', texts)
+        self.assertIn('A work description & more.', texts)
+        self.assertIn('Second paragraph.', texts)
+        self.assertFalse(any('<p>' in t for t in texts), texts)
         self.assertIn('Download', texts)
         self.assertNotIn('No downloadable file', texts)
         host.tap_label('Download')
         texts = host.texts()
-        self.assertIn('A work description from the catalog.', texts, 'the book page stays open')
+        self.assertIn('A work description & more.', texts, 'the book page stays open')
         self.assertNotIn('No downloadable file', texts, 'the disabled download button has no action')
         downloads = workdir / 'user' / 'Downloads'
         self.assertFalse(downloads.exists() and list(downloads.iterdir()))
