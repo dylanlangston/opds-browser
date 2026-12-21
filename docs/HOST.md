@@ -1,8 +1,11 @@
 # Host limits
 
 What is known about the InkApp host this app runs in. The official API
-reference is not in this repository, so every number below comes from
-documentation published by other InkApp developers, with its source.
+reference is not in this repository, so numbers below come from documentation
+published by other InkApp developers, with its source, or from probe apps
+verified in the emulated XTOS Licorice 26121904 firmware (API 2.43). Emulator
+observations are marked as such; device timing and unprobed limits are
+unverified.
 
 ## Memory
 
@@ -54,19 +57,67 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   body kept in Lua is capped at 131072 bytes; saved files can be up to 8 MB.
   `Net.get` retries busy starts with `ctx.after`, handles `ok`/`err`/`saved`,
   and only reads a saved file when the host reports it was written.
-- **The native image decoder handles small JPEG/PNG/BMP.** It rejects WebP and
-  a 1400x2100 JPEG (returns nil); Lua codecs cover those cases. Cover decoding
-  hands files up to 128 KB to the native decoder and passes `max_w`/`max_h`
-  options; the harness models the option and runtime-image limits. A session
-  can hold at most 8 runtime images (524288 bytes total), so Covers keeps 7 row
-  thumbnails on the feed, retains at most 5 covers plus the book cover when a
-  book opens, and releases the fullscreen cover and old covers explicitly.
+- **The native image decoder handles PNG/JPEG/BMP up to tested 281 KB input.**
+  Verified in the emulated 26121904 firmware: `ctx.image:decode` decoded a
+  281030-byte PNG and a 167168-byte JPEG, returning 480x360 images (the output
+  long side is capped at 480 px without options). It rejected GIF and WebP
+  with `invalid_argument`, and probes confirmed `max_w`/`max_h` scale the
+  output (a 40x30 input with `max_w=20` returned 20x15). The app hands
+  PNG/JPEG/BMP files up to 280000 bytes to the native decoder in both
+  `covers.lua` and `coverfull.lua` (a conservative cap below the tested
+  281030-byte input) and keeps the Lua codecs for WebP/GIF and larger or
+  unsupported inputs. Inputs above the tested size are unverified; the earlier
+  1400x2100 JPEG (662 KB) returned nil. The harness models the option and
+  runtime-image limits. A session can hold at most 8 runtime images (524288
+  bytes total), so Covers keeps 7 row thumbnails on the feed, retains at most
+  5 covers plus the book cover when a book opens, and releases the fullscreen
+  cover and old covers explicitly.
 - **Folder handles** have been verified for `exists`, `write`, `append`, `size`
   and `remove`; `read`/`list` are used only when present (redownload staging
   falls back to direct writes otherwise). Whether `ctx.files:list()` and
   folder accounting recurse into subfolders is not verified yet; the cover
   quota guard works from the entries it can see and keeps its own pack files
   bounded independently.
+
+## Native host helpers in XTOS Licorice 26121904
+
+Verified with probe apps in the emulated XTOS Licorice 26121904 firmware
+(`ctx.api` reports 2.43); device timing is unverified. On this build `ctx`
+exposes:
+
+- `ctx.json` with `decode`, `encode` and `null`. Objects and arrays decode to
+  tables, `ctx.json.null` is a userdata sentinel, and invalid input returned
+  `nil` plus an error string in the probe.
+- `ctx.base64` with `encode` and `decode`, and `ctx.hex` with `encode` and
+  `decode`. Both decoded and encoded strings round-trip in the probe; the book
+  frame decoder uses `ctx.hex:decode` when present.
+- `ctx.url` with `encode`, `decode` and `query`. The probe returned
+  `ctx.url:encode('a b&c') == 'a%20b%26c'`,
+  `ctx.url:decode('a%20b') == 'a b'` and
+  `ctx.url:query({a='1', b='x y'}) == 'a=1&b=x%20y'`. Full reserved-character
+  parity with the app's Lua `URL.urlencode` (used by OPDS search and login)
+  was not probed, so `src/opds/url.lua` keeps its Lua implementation.
+- `ctx.hash` with `crc32`, `hmac_sha256`, `md5`, `sha1` and `sha256`. The
+  digest calls return binary strings; `ctx.hash:crc32('abc')` returned the
+  number `891568578` (standard CRC32). The device Lua uses 32-bit numbers
+  (`math.maxinteger == 2147483647`), so the PNG checksum adapter accepts
+  either signed or unsigned 32-bit values and falls back to pure Lua on an
+  error, non-integer or out-of-range result.
+- `ctx.zlib:decompress` decompresses a zlib stream; invalid input returned
+  `nil, 'invalid_argument'` in the probe.
+- `ctx.crypto` with `aes_gcm_decrypt`, `aes_gcm_encrypt`, `p256_ecdh`,
+  `p256_keypair`, `p256_public`, `rsa_sign`, `rsa_verify`, `x25519`,
+  `x25519_keypair` and `x25519_public`. The app does not use these yet.
+- `ctx.perf:info()` returns a table with `asset_hit`, `asset_miss`,
+  `cmd_count`, `draw_frame`, `draw_us`, `image_count` and `tick_us`.
+- `ctx.budget:extend()` exists and returned `true` with no argument; probes
+  passing an argument also returned `true`, but no argument or period
+  semantics are published. `ctx.gc:collect()` and `ctx.gc:count()` also exist.
+- `ctx.longtask` and `ctx.watchdog` are **absent** from `ctx` on this build:
+  the probe's key list has neither. The app's `longtask`/`watchdog` calls are
+  feature-detected and become no-ops here; other firmware versions are
+  unverified. `ctx.budget` is present, so long work extends it while still
+  yielding in bounded slices.
 
 ## Dark mode and images
 
@@ -82,8 +133,9 @@ page background and inverted (light) drop shadow, with a black cover window.
 
 ## Measured cost in the emulated firmware
 
-Guest-clock timings (instruction-scaled, same Lua runtime as the device) for
-cover decoding:
+Guest-clock timings in the emulated firmware (instruction-scaled, same Lua
+runtime as the device; device wall-clock timing is unverified) for cover
+decoding:
 
 | Input | Work | Time |
 | --- | --- | --- |
@@ -91,6 +143,8 @@ cover decoding:
 | 170x255 WebP (`/cover/<id>/sm`) | Lua VP8 decode to BMP | 1.78 s |
 | 340x510 WebP (fullscreen cover) | Lua VP8 decode to BMP | 6.4 s |
 | 1400x2100 JPEG (`/cover/<id>/og`) | Lua JPEG parse, 1/8 scale | 10.8 s |
+| 281030-byte PNG | native decode to 480x360 | 0.29 s |
+| 167168-byte JPEG | native decode to 480x360 | 0.33 s |
 
 The `/og` fallback also needs the login round-trips and a 662 KB download, so
 the app tries `/sm` WebP first and keeps the streamed `/og` path as fallback.
@@ -101,19 +155,24 @@ skip the Lua path entirely. High-resolution fullscreen covers load in the
 background over the low-resolution preview and are cached separately with an
 `f` suffix on the CWA cover key.
 
-## Long work and the watchdog
+## Long work, budget and watchdog
 
-The host exposes `ctx.longtask` (and `ctx.watchdog`) with `start`, `feed` and
-`stop`, plus `ctx.budget = {extend}`. **No watchdog period is published**, so
-the app does not guess one:
+Verified in the emulated 26121904 firmware (API 2.43): `ctx.longtask` and
+`ctx.watchdog` are absent, while `ctx.budget` exists and `ctx.budget:extend()`
+returns `true`. Notes that describe `ctx.longtask`/`ctx.watchdog` with
+`start`/`feed`/`stop` do not apply to this build; behavior on other firmware is
+unverified. **No budget or watchdog period is published**, so the app does
+not guess one:
 
 - Work that can grow with the input is split into bounded steps
   (`src/opds/pages.lua`, at most 16 KB per step) and driven within a 500 ms
   budget per callback (`src/viewmodels/catalog.lua`), yielding through
   `ctx:after` so the event loop and the loader can run.
-- While that work runs, `longtask` is fed and stopped
-  (`src/viewmodels/catalog.lua`); the call is pcall-guarded because the exact
-  object is not guaranteed on every firmware.
+- `src/async.lua` calls `ctx.budget:extend()` at each slice and feeds
+  `longtask`/`watchdog` only when the host exposes them; both are
+  feature-detected and no-ops on 26121904. Catalog feed scanning also extends
+  the budget as it steps (and feeds `longtask`/`watchdog` when present), and
+  `Download` extends it between range requests.
 - Image decoders have their own work caps: JPEG 1M output pixels and 4M
   blocks, GIF and VP8 262144 pixels, XML 64 levels and 4096 nodes.
 
@@ -137,7 +196,13 @@ key; on-device behavior for that build is unverified.
 - `tests/test_opds.lua` drives the step machine and checks the scan is split.
 - `tests/test_ui.py` checks an end-to-end huge-feed load calls `start`, more
   than one `feed`, and `stop`, so a scan that runs unwatched in one callback
-  fails locally.
+  fails locally. The UI harness models `longtask` even though the emulated
+  26121904 firmware does not expose it.
+- `tests/test_checksum.lua` injects fake native `ctx.hash:crc32` results,
+  including signed and unsigned high-bit values, and checks the PNG writer
+  still matches its golden bytes. `tests/test_bookcover.lua` checks the
+  native/fallback hex packing branches, and `tests/test_ui.py` checks the
+  raised native cover input cap.
 - The cap tests live in `tests/test_image.lua`, `tests/test_images.py`,
   `tests/test_xml.lua` and `tests/test_opds.lua`.
 
