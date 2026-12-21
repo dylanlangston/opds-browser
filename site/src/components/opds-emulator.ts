@@ -6,44 +6,54 @@ const HEIGHT = 800;
 
 const TEMPLATE = `
 <div class="emu" data-state="loading">
-  <div class="emu-screen">
-    <canvas class="emu-canvas" width="${WIDTH}" height="${HEIGHT}" tabindex="0"
-      aria-label="OPDS Browser interactive emulator"></canvas>
-    <div class="emu-overlay" data-role="loading" role="status">
-      <span class="emu-kicker">Booting InkApp</span>
-      <span class="emu-status" data-role="status-text">Loading Lua runtime…</span>
-    </div>
-    <div class="emu-overlay emu-overlay--error" data-role="error" role="alert" hidden>
-      <span class="emu-kicker">Emulator error</span>
-      <p class="emu-error" data-role="error-text"></p>
-      <span class="emu-hint">Use Reset demo to try again.</span>
-    </div>
-    <div class="emu-dialog-wrap" data-role="dialog" hidden>
-      <div class="emu-dialog ink-card" role="dialog" aria-modal="true" aria-labelledby="emu-dialog-title">
-        <header class="ink-card__header">
-          <h2 class="ink-card__title" id="emu-dialog-title" data-role="dialog-title"></h2>
-        </header>
-        <div class="ink-card__body">
-          <p class="emu-dialog-message" data-role="dialog-message" hidden></p>
-          <label class="emu-dialog-field" data-role="dialog-field">
-            <span class="emu-dialog-label">Value</span>
-            <e-input data-role="dialog-input"></e-input>
-          </label>
-          <div class="emu-dialog-actions">
-            <e-button variant="secondary" data-role="dialog-cancel">Cancel</e-button>
-            <e-button variant="primary" data-role="dialog-ok">OK</e-button>
+  <div class="emu-device">
+    <div class="emu-screen">
+      <canvas class="emu-canvas" width="${WIDTH}" height="${HEIGHT}" tabindex="0"
+        aria-label="OPDS Browser interactive emulator"></canvas>
+      <div class="emu-overlay" data-role="loading" role="status">
+        <span class="emu-kicker">Booting InkApp</span>
+        <span class="emu-status" data-role="status-text">Loading Lua runtime…</span>
+      </div>
+      <div class="emu-overlay emu-overlay--error" data-role="error" role="alert" hidden>
+        <span class="emu-kicker">Emulator error</span>
+        <p class="emu-error" data-role="error-text"></p>
+        <span class="emu-hint">Reset the app from Emulator controls to try again.</span>
+      </div>
+      <div class="emu-dialog-wrap" data-role="dialog" hidden>
+        <div class="emu-dialog ink-card" role="dialog" aria-modal="true" aria-labelledby="emu-dialog-title">
+          <header class="ink-card__header">
+            <h2 class="ink-card__title" id="emu-dialog-title" data-role="dialog-title"></h2>
+          </header>
+          <div class="ink-card__body">
+            <p class="emu-dialog-message" data-role="dialog-message" hidden></p>
+            <label class="emu-dialog-field" data-role="dialog-field">
+              <span class="emu-dialog-label">Value</span>
+              <e-input data-role="dialog-input"></e-input>
+            </label>
+            <div class="emu-dialog-actions">
+              <e-button variant="secondary" data-role="dialog-cancel">Cancel</e-button>
+              <e-button variant="primary" data-role="dialog-ok">OK</e-button>
+            </div>
           </div>
         </div>
       </div>
     </div>
+    <div class="emu-chin">
+      <button type="button" class="emu-home" data-role="back" aria-label="Back" title="Back">
+        <span aria-hidden="true">←</span>
+      </button>
+    </div>
   </div>
   <div class="emu-controls">
-    <div class="emu-controls__buttons">
-      <e-button variant="secondary" data-role="back">Back</e-button>
-      <e-button variant="secondary" data-role="reset">Reset app</e-button>
-      <e-button variant="secondary" data-role="clear">Clear data</e-button>
-    </div>
     <span class="emu-controls__hint">Esc = Back · drag to scroll</span>
+    <e-collapse class="emu-more">
+      <e-collapse-panel key="controls" heading="Emulator controls">
+        <div class="emu-controls__buttons">
+          <e-button variant="secondary" data-role="reset">Reset app</e-button>
+          <e-button variant="secondary" data-role="clear">Clear data</e-button>
+        </div>
+      </e-collapse-panel>
+    </e-collapse>
   </div>
   <div class="emu-downloads" data-role="downloads" hidden>
     <span class="emu-downloads__label">Browser download</span>
@@ -126,22 +136,28 @@ export class OpdsEmulatorElement extends HTMLElement {
   }
 
   private bindControls(): void {
-    this.button('back').addEventListener('e-click', () => {
-      this.cancelDialog();
-      this.emulator?.back();
+    this.addEventListener('click', (event) => {
+      const target = event.target as Element | null;
+      if (target?.closest('[data-role="back"]')) {
+        this.cancelDialog();
+        this.emulator?.back();
+      }
     });
-    this.button('reset').addEventListener('e-click', () => {
-      this.cancelDialog();
-      void this.reset();
-    });
-    this.button('clear').addEventListener('e-click', () => {
-      void this.clearData();
-    });
-    this.button('dialog-cancel').addEventListener('e-click', () => {
-      this.closeDialog(null);
-    });
-    this.button('dialog-ok').addEventListener('e-click', () => {
-      this.submitDialog();
+    this.addEventListener('e-click', (event) => {
+      const target = (event.target as Element | null)?.closest<HTMLElement>('[data-role]');
+      if (!target) {
+        return;
+      }
+      if (target.dataset.role === 'reset') {
+        this.cancelDialog();
+        void this.reset();
+      } else if (target.dataset.role === 'clear') {
+        void this.clearData();
+      } else if (target.dataset.role === 'dialog-cancel') {
+        this.closeDialog(null);
+      } else if (target.dataset.role === 'dialog-ok') {
+        this.submitDialog();
+      }
     });
     this.dialogWrap.addEventListener('pointerdown', (event) => {
       if (event.target === this.dialogWrap) {

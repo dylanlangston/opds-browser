@@ -3,6 +3,8 @@ import '@marcomattes/epaper-components/styles/base.css';
 import '@marcomattes/epaper-components/styles/components.css';
 import '@marcomattes/epaper-components/button';
 import '@marcomattes/epaper-components/card';
+import '@marcomattes/epaper-components/collapse';
+import '@marcomattes/epaper-components/float-button';
 import '@marcomattes/epaper-components/input';
 import '@marcomattes/epaper-components/statistic';
 import '@marcomattes/epaper-components/tag';
@@ -13,16 +15,28 @@ import { cycleTheme, getThemeSetting, initTheme, themeLabel } from './theme';
 initTheme();
 registerOpdsEmulator();
 
+const themeIcons: Record<string, string> = {
+  auto: 'cog',
+  light: 'sun',
+  dark: 'moon',
+};
 const themeButton = document.querySelector<HTMLElement>('[data-role="theme-toggle"]');
-const themeText = themeButton?.querySelector<HTMLElement>('[data-role="theme-label"]');
 const renderThemeLabel = (): void => {
-  if (themeText) {
-    themeText.textContent = `Theme: ${themeLabel(getThemeSetting())}`;
+  if (!themeButton) {
+    return;
+  }
+  const setting = getThemeSetting();
+  const label = `Theme: ${themeLabel(setting)}`;
+  themeButton.setAttribute('label', label);
+  themeButton.setAttribute('icon', themeIcons[setting] ?? 'cog');
+  const inner = themeButton.querySelector<HTMLButtonElement>('button');
+  if (inner) {
+    inner.title = label;
   }
 };
 if (themeButton) {
   renderThemeLabel();
-  themeButton.addEventListener('e-click', () => {
+  themeButton.addEventListener('click', () => {
     cycleTheme();
     renderThemeLabel();
   });

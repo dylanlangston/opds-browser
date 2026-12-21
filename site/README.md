@@ -13,7 +13,8 @@ npm run preview  # preview the production build
 
 - Vite + TypeScript
 - [EPaper Components](https://epaper-components.dev/) for the page chrome and
-  emulator controls (`e-button`, `e-card`, `e-tag`, `e-input`, `e-statistic`).
+  emulator controls (`e-button`, `e-card`, `e-collapse`, `e-float-button`,
+  `e-tag`, `e-input`, `e-statistic`).
 - A light-DOM `<opds-emulator>` Web Component (`src/components/opds-emulator.ts`)
   that renders a 480×800 canvas and drives the bundle.
 - [Fengari](https://fengari.io/) (Lua 5.3 in JavaScript) to run the actual

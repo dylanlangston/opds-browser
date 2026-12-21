@@ -91,6 +91,9 @@ class OpenGraph(unittest.TestCase):
         self.assertIn('media="(prefers-color-scheme: dark)"', html)
         self.assertIn('data-theme="auto"', html)
         self.assertIn('data-role="theme-toggle"', html)
+        self.assertIn('e-float-button', html)
+        self.assertIn('e-collapse', (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text())
+        self.assertIn('emu-home', (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text())
         stubs = (SITE / 'src' / 'emulator' / 'host-stubs.lua').read_text()
         self.assertIn('py_system_dark()', stubs)
         theme = (SITE / 'src' / 'theme.ts').read_text()
@@ -119,6 +122,8 @@ class OpenGraph(unittest.TestCase):
         main = (SITE / 'src' / 'main.ts').read_text()
         self.assertIn('initTheme()', main)
         self.assertIn('cycleTheme()', main)
+        self.assertIn('@marcomattes/epaper-components/float-button', main)
+        self.assertIn('@marcomattes/epaper-components/collapse', main)
 
 
 if __name__ == '__main__':
