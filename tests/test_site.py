@@ -153,8 +153,7 @@ class Accessibility(unittest.TestCase):
 
     def test_emulator_focus_and_dialog_keyboard_behavior(self):
         self.assertIn('.sr-only {', self.css)
-        self.assertIn('.emu-canvas:focus-visible', self.css)
-        self.assertIn('.emu-canvas:focus:not(:focus-visible)', self.css)
+        self.assertIn('.emu-canvas:focus,\n.emu-canvas:focus-visible {\n  outline: none;', self.css)
         self.assertIn('width: 24px;\n  height: 70px;', self.css)
         self.assertIn('aria-modal="true"', self.component)
         self.assertIn('this.trapDialogFocus(event)', self.component)

@@ -536,13 +536,9 @@ opds-emulator {
   cursor: crosshair;
 }
 
-.emu-canvas:focus:not(:focus-visible) {
-  outline: none;
-}
-
+.emu-canvas:focus,
 .emu-canvas:focus-visible {
-  outline: 3px solid var(--ink-fg);
-  outline-offset: -4px;
+  outline: none;
 }
 
 .emu-chin {
