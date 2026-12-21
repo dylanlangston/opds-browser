@@ -10,6 +10,7 @@ local MODELS = dofile('src/models.lua')
 local STORE = dofile('src/store.lua')
 local COVERS = dofile('src/viewmodels/covers.lua')
 local COVERFULL = dofile('src/viewmodels/coverfull.lua')
+local BOOKSUMMARY = dofile('src/viewmodels/booksummary.lua')
 local PULSE = dofile('src/viewmodels/pulse.lua')
 
 local Catalog = {}
@@ -178,8 +179,13 @@ end
 Catalog.open = function(url, title)
   S.toast = nil
   S.feed_try = url
+  local previous = S.feed_title
   Catalog.fetch(url, function(feed, base)
-    S.feed, S.feed_url, S.feed_title = feed, base or url, feed.title or title or ''
+    local name = feed.title or ''
+    if title and title ~= '' and title ~= url and (name == '' or name == previous) then
+      name = title
+    end
+    S.feed, S.feed_url, S.feed_title = feed, base or url, name
     S.query = ''
   end)
 end
@@ -253,6 +259,7 @@ Catalog.back = function()
     return true
   end
   if from == 'book' then
+    BOOKSUMMARY.cancel()
     COVERFULL.release()
     S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
     S.screen = S.book_from or 'feed'
@@ -292,21 +299,7 @@ Catalog.entry = function(e)
     return
   end
   S.toast = nil
-  if #(e.acquisitions or {}) > 0 then
-    S.book_from = S.screen
-    S.book = MODELS.book(e)
-    S.book_scroll = 0
-    S.cover_full = nil
-    S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
-    S.download = nil
-    S.screen = 'book'
-    COVERFULL.release()
-    COVERS.cancel()
-    COVERS.retain(S.book.cover, 5)
-    if S.book.cover ~= '' then
-      COVERS.queue({ { cover = S.book.cover } })
-    end
-  elseif e.navigation then
+  if #(e.acquisitions or {}) == 0 and e.navigation then
     S.stack[#S.stack + 1] = {
       screen = S.screen,
       feed = S.feed,
@@ -319,6 +312,25 @@ Catalog.entry = function(e)
       S.screen = 'feed'
     end
     Catalog.open(e.navigation, e.title)
+    H.invalidate()
+    return
+  end
+  BOOKSUMMARY.cancel()
+  S.book_from = S.screen
+  S.book = MODELS.book(e)
+  S.book_scroll = 0
+  S.cover_full = nil
+  S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
+  S.download = nil
+  S.screen = 'book'
+  COVERFULL.release()
+  COVERS.cancel()
+  COVERS.retain(S.book.cover, 5)
+  if S.book.cover ~= '' then
+    COVERS.queue({ { cover = S.book.cover } })
+  end
+  if S.book.summary == '' and S.book.summary_url ~= '' then
+    BOOKSUMMARY.load(S.book.summary_url)
   end
   H.invalidate()
 end

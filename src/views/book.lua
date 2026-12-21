@@ -113,7 +113,11 @@ View.draw = function(g)
   local edge = S.rtl and (S.w - M) or M
   local book = BOOKCOVER.measure(S.w - 2 * M, 420)
   local title_lines = UI.wrap(f.large, b.title, S.w - 2 * M)
-  local summary_lines = UI.wrap(f.small, b.summary, S.w - 2 * M)
+  local summary = b.summary
+  if summary == '' and S.book_summary_loading then
+    summary = T('nav.loading')
+  end
+  local summary_lines = UI.wrap(f.small, summary, S.w - 2 * M)
   local meta = MODELS.type_label(b.type)
   if b.length > 0 then
     meta = meta .. '   ' .. math.floor(b.length / 1024) .. ' KB'
@@ -223,10 +227,23 @@ View.draw = function(g)
       g:rect(track_x, by + 14, math.max(math.floor(track_w * ratio), 8), 16, { radius = 8, fill = true })
     end
     UI.text(g, f.medium, bx + bw - 16, by + 10, math.floor(ratio * 100) .. '%', true)
+  elseif b.href == '' then
+    local label = T('book.download')
+    UI.shade(g, bx, by, bw, 44, 12)
+    g:rect(bx, by, bw, 44, { radius = 22, line_width = UI.LINE })
+    UI.text(
+      g,
+      f.medium,
+      bx + math.floor((bw - UI.width(f.medium, label)) / 2),
+      by + math.floor((44 - f.medium.line_height) / 2) + 1,
+      label,
+      false,
+      true
+    )
   else
     UI.button(g, f, bx, by, bw, 44, T('book.download'), { radius = 22 })
+    S.hits[#S.hits + 1] = { x = bx, y = by, w = bw, h = 44, action = DOWNLOAD.start }
   end
-  S.hits[#S.hits + 1] = { x = bx, y = by, w = bw, h = 44, action = DOWNLOAD.start }
 end
 
 return View

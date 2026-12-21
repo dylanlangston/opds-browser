@@ -1,4 +1,5 @@
 local S = dofile('src/viewmodels/state.lua')
+local H = dofile('src/viewmodels/host.lua')
 local UI = dofile('src/ui.lua')
 local MODELS = dofile('src/models.lua')
 local CATALOG = dofile('src/viewmodels/catalog.lua')
@@ -44,7 +45,11 @@ Row.details = function(entries)
 end
 
 Row.draw = function(g, fonts, top, e, scroll, detail, band)
-  local tag = e.acquisitions[1] and MODELS.type_label(e.acquisitions[1].type) or nil
+  local downloadable = #(e.acquisitions or {}) > 0
+  local tag = downloadable and MODELS.type_label(e.acquisitions[1].type) or nil
+  if not downloadable and not e.navigation then
+    tag = H.T('book.no_file')
+  end
   local sub = (e.author ~= '' and e.author) or e.summary
   if detail and detail ~= '' then
     sub = (sub and sub ~= '' and (sub .. '  ·  ') or '') .. detail

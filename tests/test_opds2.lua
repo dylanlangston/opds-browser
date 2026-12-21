@@ -226,6 +226,26 @@ eq(images_feed.entries[1].cover, nil, 'unsupported image formats yield no cover'
 eq(images_feed.entries[2].cover, 'https://x.org/large.png', 'largest raster picked as full cover')
 eq(images_feed.entries[2].cover_thumb, 'https://x.org/small.gif', 'smallest raster picked as thumbnail')
 
+local summary_feed = assert(OPDS.parse_json(
+  [[
+{"metadata":{"title":"Summaries"},"publications":[
+ {"metadata":{"title":"Missing"},"links":[
+  {"rel":"alternate","href":"/work.json","type":"application/json; charset=utf-8"}
+ ]},
+ {"metadata":{"title":"Present","description":"Already here"},"links":[
+  {"rel":"alternate","href":"/other.json","type":"application/json"}
+ ]}
+]}
+]],
+  'https://x.org/'
+))
+eq(
+  summary_feed.entries[1].summary_url,
+  'https://x.org/work.json',
+  'alternate JSON kept as summary fallback when description is missing'
+)
+eq(summary_feed.entries[2].summary_url, nil, 'summary fallback not needed when description exists')
+
 local empty_feed = assert(OPDS.parse_json(
   [[
 {"metadata":{"title":"Empty","subtitle":null,"numberOfItems":null,"itemsPerPage":null,"currentPage":null},

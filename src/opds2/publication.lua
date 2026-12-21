@@ -82,6 +82,15 @@ Publication.parse = function(raw, base, null)
     links = links,
     acquisitions = Acquisition.select(links, null),
   }
+  if entry.summary == '' then
+    for _, link in ipairs(links) do
+      local kind = type(link.type) == 'string' and link.type:lower():match('^%s*([^;%s]+)') or ''
+      if kind == 'application/json' and Links.has_rel(link, 'alternate') then
+        entry.summary_url = link.href
+        break
+      end
+    end
+  end
   local full, thumb = Images.select(images)
   entry.cover = full or thumb
   entry.cover_thumb = thumb

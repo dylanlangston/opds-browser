@@ -743,13 +743,114 @@ class Browse(unittest.TestCase):
         host.key('back')
         self.assertIn('OPDS 2 Test Catalog', host.texts())
         host.tap_label('Moby-Dick')
-        self.assertIn('Download', host.texts())
-        self.assertIn('Herman Melville', ' '.join(host.texts()))
+        texts = host.texts()
+        self.assertIn('Download', texts)
+        self.assertIn('Herman Melville', ' '.join(texts))
+        self.assertIn('A whale of a tale.', ' '.join(texts))
         host.tap_label('Download')
         saved = list((work / 'user' / 'Downloads').iterdir())
         self.assertEqual(len(saved), 1, (saved, host.texts()))
         self.assertEqual(saved[0].name, 'Moby-Dick.epub')
         self.assertEqual(saved[0].read_bytes(), payload)
+
+    def test_opds2_publication_without_acquisition_opens_disabled_book_page(self):
+        root_url = 'https://openlibrary.example/opds/catalog.json'
+        work_url = 'https://openlibrary.example/works/OL1W.json'
+        feed = json.dumps({
+            'metadata': {'title': 'Open Library'},
+            'publications': [{
+                'metadata': {'title': 'Borrow Only', 'author': 'Internet Archive'},
+                'links': [
+                    {
+                        'rel': 'alternate',
+                        'href': work_url,
+                        'type': 'application/json',
+                    },
+                    {
+                        'rel': 'alternate',
+                        'href': 'https://archive.org/services/loans/loan/?action=webpub&identifier=book&opds=1',
+                        'type': 'application/opds-publication+json',
+                    },
+                ],
+            }],
+        }).encode()
+        work = json.dumps({
+            'title': 'Borrow Only',
+            'description': {
+                'type': '/type/text',
+                'value': 'A work description from the catalog.',
+            },
+        }).encode()
+        routes = {
+            root_url: (200, feed, {'content-type': 'application/opds+json'}),
+            work_url: (200, work, {'content-type': 'application/json'}),
+        }
+        host, workdir = boot(catalog(routes), settings=settings_text(root_url))
+        texts = host.texts()
+        self.assertIn('Borrow Only', texts)
+        self.assertIn('No downloadable file', texts)
+        self.assertNotIn('Download', texts)
+        host.tap_label('Borrow Only')
+        texts = host.texts()
+        self.assertIn('A work description from the catalog.', texts)
+        self.assertIn('Download', texts)
+        self.assertNotIn('No downloadable file', texts)
+        host.tap_label('Download')
+        texts = host.texts()
+        self.assertIn('A work description from the catalog.', texts, 'the book page stays open')
+        self.assertNotIn('No downloadable file', texts, 'the disabled download button has no action')
+        downloads = workdir / 'user' / 'Downloads'
+        self.assertFalse(downloads.exists() and list(downloads.iterdir()))
+
+    def test_opds2_nested_navigation_uses_link_title_when_feed_title_repeats(self):
+        root_url = 'https://openlibrary.example/opds/catalog.json'
+        category_url = 'https://openlibrary.example/opds/sci-fi'
+        sub_url = 'https://openlibrary.example/opds/space-opera'
+
+        def publication(title):
+            return {
+                'metadata': {'title': title},
+                'links': [{
+                    'rel': 'download',
+                    'href': 'https://openlibrary.example/' + title.replace(' ', '-') + '.epub',
+                    'type': 'application/epub+zip',
+                }],
+            }
+
+        root = json.dumps({
+            'metadata': {'title': 'Open Library'},
+            'navigation': [{
+                'title': 'Sci-fi',
+                'href': category_url,
+                'type': 'application/opds+json',
+            }],
+        }).encode()
+        category = json.dumps({
+            'metadata': {'title': 'Sci-fi'},
+            'navigation': [{
+                'title': 'Space opera',
+                'href': sub_url,
+                'type': 'application/opds+json',
+            }],
+            'publications': [publication('Solaris')],
+        }).encode()
+        sub = json.dumps({
+            'metadata': {'title': 'Sci-fi'},
+            'publications': [publication('Star Wars')],
+        }).encode()
+        routes = {
+            root_url: (200, root, {'content-type': 'application/opds+json'}),
+            category_url: (200, category, {'content-type': 'application/opds+json'}),
+            sub_url: (200, sub, {'content-type': 'application/opds+json'}),
+        }
+        host, _ = boot(catalog(routes), settings=settings_text(root_url))
+        host.tap_label('Sci-fi')
+        self.assertIn('Solaris', host.texts())
+        host.tap_label('Space opera')
+        texts = host.texts()
+        self.assertIn('Space opera', texts, 'nested navigation shows the destination title')
+        self.assertIn('Star Wars', texts)
+        self.assertNotIn('Solaris', texts)
 
     def test_opds2_json_is_sniffed_without_a_json_content_type(self):
         for headers in ({}, {'content-type': 'application/octet-stream'}):
