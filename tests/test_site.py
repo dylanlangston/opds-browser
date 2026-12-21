@@ -1,3 +1,4 @@
+import json
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -164,6 +165,23 @@ class Accessibility(unittest.TestCase):
     def test_external_links_announce_new_tab(self):
         self.assertGreater(self.html.count('target="_blank"'), 0)
         self.assertEqual(self.html.count('target="_blank"'), self.html.count('(opens in a new tab)'))
+
+
+class AppListing(unittest.TestCase):
+    def test_inkapp_metadata(self):
+        data = json.loads((ROOT / 'inkapp.json').read_text())
+        manifest = json.loads((ROOT / 'manifest.json').read_text())
+        self.assertEqual(data['format'], 1)
+        self.assertTrue(1 <= len(data['apps']) <= 20)
+        app = data['apps'][0]
+        self.assertEqual(app['app_id'], manifest['app_id'])
+        self.assertEqual(app['name'], manifest['display_name'])
+        self.assertIn('X4 Pro', app['devices'])
+        self.assertEqual(app['category'], 'read')
+        self.assertEqual(app['license'], 'MIT')
+        self.assertTrue(app['package'].endswith('/opdsbrowser.xtapp'))
+        for path in [app['icon'], *app['screenshots']]:
+            self.assertTrue((ROOT / path).is_file(), path)
 
 
 if __name__ == '__main__':

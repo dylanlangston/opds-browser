@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "apps": [
+    {
+      "app_id": "opdsbrowser",
+      "name": "OPDS Browser",
+      "version": "2026.12.210613",
+      "description": "Browse, search and download books from OPDS catalogs such as Calibre-Web, Project Gutenberg and Open Library, with basic auth, cover images and downloads saved to the reader's folders.",
+      "devices": ["X4 Pro"],
+      "category": "read",
+      "package": "https://github.com/dylanlangston/opds-browser/releases/latest/download/opdsbrowser.xtapp",
+      "icon": "icon.png",
+      "screenshots": [
+        "screenshots/01-home.png",
+        "screenshots/03-shelf.png",
+        "screenshots/05-book-detail.png",
+        "screenshots/07-search-results.png",
+        "screenshots/10-list-covers.png",
+        "screenshots/11-dark-mode.png"
+      ],
+      "homepage": "https://dylanlangston.github.io/opds-browser/",
+      "license": "MIT"
+    }
+  ]
+}
