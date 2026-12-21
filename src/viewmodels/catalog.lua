@@ -68,7 +68,7 @@ Catalog.fetch = function(url, on_done, slot_name)
   PULSE.start()
   H.invalidate()
   local name = slot_name or feed_name(#S.stack + 1)
-  S.feed_job = H.request(url, function(_, err)
+  S.feed_job = H.request(url, function(_, err, _, _, _, final)
     if gen ~= S.feed_gen then
       return
     end
@@ -79,7 +79,8 @@ Catalog.fetch = function(url, on_done, slot_name)
       H.invalidate()
       return
     end
-    local job, why = PAGES.start(S.ctx.files, name, url, PER_PAGE)
+    local base = final or url
+    local job, why = PAGES.start(S.ctx.files, name, base, PER_PAGE)
     if not job then
       drop_feed(name)
       S.err = why or 'bad_feed'
@@ -129,7 +130,7 @@ Catalog.fetch = function(url, on_done, slot_name)
         return
       end
       if on_done then
-        on_done(feed, url)
+        on_done(feed, base)
       end
       COVERS.queue(feed.entries)
       H.invalidate()
@@ -156,8 +157,8 @@ end
 Catalog.open = function(url, title)
   S.toast = nil
   S.feed_try = url
-  Catalog.fetch(url, function(feed)
-    S.feed, S.feed_url, S.feed_title = feed, url, feed.title or title or ''
+  Catalog.fetch(url, function(feed, base)
+    S.feed, S.feed_url, S.feed_title = feed, base or url, feed.title or title or ''
     S.query = ''
   end)
 end

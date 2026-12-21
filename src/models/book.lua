@@ -1,4 +1,5 @@
 local C = VENDOR.Caelum
+local Acquisition = dofile('src/opds/acquisition.lua')
 
 local Book = C.struct('Book')({
   title = C.string(''),
@@ -11,12 +12,17 @@ local Book = C.struct('Book')({
 })
 
 local prefer = function(acquisitions)
-  for _, a in ipairs(acquisitions) do
-    if (a.type or ''):find('epub', 1, true) then
-      return a
+  local best, best_rank, best_epub
+  for _, a in ipairs(acquisitions or {}) do
+    if not Acquisition.unsupported(a) then
+      local rank = Acquisition.rank(a)
+      local epub = (a.type or ''):lower():find('epub', 1, true) ~= nil
+      if not best or rank < best_rank or (rank == best_rank and epub and not best_epub) then
+        best, best_rank, best_epub = a, rank, epub
+      end
     end
   end
-  return acquisitions[1]
+  return best
 end
 
 local from_entry = function(entry)

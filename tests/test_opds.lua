@@ -16,14 +16,14 @@ for _, e in ipairs(root.entries) do
 end
 local saw_data_thumb = false
 for _, e in ipairs(root.entries) do
-  if e.cover == nil then
+  if e.cover and e.cover:match('^data:image/') then
     saw_data_thumb = true
   end
   if e.cover then
-    check(e.cover:match('^https?://') ~= nil, 'cover is http')
+    check(e.cover:match('^https?://') ~= nil or e.cover:match('^data:image/') ~= nil, 'cover is http or data')
   end
 end
-check(saw_data_thumb, 'data: thumbnails ignored')
+check(saw_data_thumb, 'data: thumbnails retained')
 
 local latest = assert(
   OPDS.parse(
@@ -69,7 +69,8 @@ eq(s.entries[1].title, 'Book & One', 'entity in title')
 eq(s.entries[1].author, 'Ann Author', 'author')
 eq(s.entries[1].summary, 'A blurb', 'summary')
 eq(s.entries[1].acquisitions[1].href, 'https://x.org/opds/books/1.epub', 'relative acquisition')
-eq(s.entries[1].cover, 'https://x.org/opds/covers/1.jpg', 'data: thumbnail ignored, image used')
+eq(s.entries[1].cover, 'https://x.org/opds/covers/1.jpg', 'raster image used')
+eq(s.entries[1].cover_thumb, 'data:image/png;base64,xx', 'data: thumbnail retained')
 eq(s.entries[2].navigation, 'https://x.org/opds/shelf', 'navigation entry')
 eq(OPDS.search_url(s, 'a b&c'), 'https://x.org/opds/search?q=a%20b%26c', 'search template filled')
 
@@ -370,3 +371,243 @@ local capped_summary = assert(OPDS.parse(big_summary, 'https://x.org/'))
 eq(#capped_summary.entries[1].summary, STREAM.MAX_SUMMARY_BYTES, 'entry summary text is capped')
 local split_title = assert(OPDS.parse('<feed><title>aa<![CDATA[bb]]>cc</title></feed>', 'https://x.org/'))
 eq(split_title.title, 'aabbcc', 'adjacent text chunks for a field are concatenated')
+
+local nav_feed = assert(OPDS.parse(
+  [[<feed xmlns="http://www.w3.org/2005/Atom"><title>Nav</title>
+  <entry><title>New</title><link rel="http://opds-spec.org/sort/new" type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/new"/></entry>
+  <entry><title>Popular</title><link rel="http://opds-spec.org/sort/popular" href="/popular"/></entry>
+  <entry><title>Featured</title><link rel="http://opds-spec.org/featured" type="application/atom+xml" href="/featured"/></entry>
+  <entry><title>Recommended</title><link rel="http://opds-spec.org/recommended" href="/recommended"/></entry>
+  <entry><title>Shelf</title><link rel="http://opds-spec.org/shelf" type="application/atom+xml;profile=opds-catalog" href="/shelf"/></entry>
+  <entry><title>Subscriptions</title><link rel="http://opds-spec.org/subscriptions" href="/subs"/></entry>
+  <entry><title>Related</title><link rel="related" type="application/atom+xml;profile=opds-catalog" href="/related"/></entry>
+  <entry><title>Alternate</title><link rel="alternate" type="application/atom+xml" href="/alt"/></entry>
+  <entry><title>Start</title><link rel="start" href="/start"/></entry>
+  <entry><title>Empty rel atom</title><link type="application/atom+xml;profile=opds-catalog" href="/atom"/></entry>
+  <entry><title>HTML alternate</title><link rel="alternate" type="text/html" href="/page.html"/></entry>
+  <entry><title>Social</title><link rel="related" type="application/atom+xml;profile=opds-catalog" href="https://social.example/page"/></entry>
+</feed>]],
+  'https://x.org/opds/'
+))
+eq(#nav_feed.entries, 10, 'standard navigation relations are kept; html and cross-host links are filtered')
+local nav_expect = {
+  ['New'] = 'https://x.org/new',
+  ['Popular'] = 'https://x.org/popular',
+  ['Featured'] = 'https://x.org/featured',
+  ['Recommended'] = 'https://x.org/recommended',
+  ['Shelf'] = 'https://x.org/shelf',
+  ['Subscriptions'] = 'https://x.org/subs',
+  ['Related'] = 'https://x.org/related',
+  ['Alternate'] = 'https://x.org/alt',
+  ['Start'] = 'https://x.org/start',
+  ['Empty rel atom'] = 'https://x.org/atom',
+}
+for _, e in ipairs(nav_feed.entries) do
+  eq(e.navigation, nav_expect[e.title], 'navigation relation ' .. e.title)
+end
+
+local nav_priority = assert(OPDS.parse(
+  [[<feed><entry><title>P</title>
+  <link rel="alternate" type="application/atom+xml" href="/alt"/>
+  <link rel="subsection" href="/sub"/>
+</entry></feed>]],
+  'https://x.org/'
+))
+eq(nav_priority.entries[1].navigation, 'https://x.org/sub', 'subsection still takes priority')
+
+local based = assert(OPDS.parse(
+  [[<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://x.org/base/">
+  <title>Base</title>
+  <link rel="next" href="page2"/>
+  <link rel="search" type="application/opensearchdescription+xml" href="osd.xml"/>
+  <entry xml:base="../e/">
+    <title>Book</title>
+    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="b.epub"/>
+    <link rel="http://opds-spec.org/image" type="image/jpeg" href="c.jpg" xml:base="img/"/>
+  </entry>
+  <entry><title>Shelf</title><link rel="subsection" href="../shelf"/></entry>
+</feed>]],
+  'https://x.org/opds/root'
+))
+eq(based.base, 'https://x.org/base/', 'feed xml:base resolved')
+eq(based.next, 'https://x.org/base/page2', 'next resolved against feed xml:base')
+eq(based.search, 'https://x.org/base/osd.xml', 'search link resolved against feed xml:base')
+eq(based.entries[1].acquisitions[1].href, 'https://x.org/e/b.epub', 'entry xml:base inherited')
+eq(based.entries[1].cover, 'https://x.org/e/img/c.jpg', 'link xml:base inherited')
+eq(based.entries[2].navigation, 'https://x.org/shelf', 'entry inherits feed xml:base')
+
+local base_feed_parts = { '<feed xml:base="https://x.org/catalog/"><title>Base</title>' }
+for i = 1, 8 do
+  base_feed_parts[#base_feed_parts + 1] = '<entry><title>B'
+    .. i
+    .. '</title><link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="'
+    .. i
+    .. '.epub"/></entry>'
+end
+base_feed_parts[#base_feed_parts + 1] = '</feed>'
+local base_feed_text = table.concat(base_feed_parts)
+local base_feed =
+  assert(PAGES.open(file_backend(base_feed_text, 13), 'base.tmp', 'https://x.org/original/feed', 3))
+eq(base_feed.base, 'https://x.org/catalog/', 'paged feed keeps xml:base')
+eq(
+  base_feed.entries[1].acquisitions[1].href,
+  'https://x.org/catalog/1.epub',
+  'paged first entry uses xml:base'
+)
+local base_page2 = assert(PAGES.page(file_backend(base_feed_text, 13), base_feed, 2, 3))
+eq(base_page2[1].title, 'B4', 'xml:base feed pages normally')
+eq(base_page2[1].acquisitions[1].href, 'https://x.org/catalog/4.epub', 'later page uses xml:base')
+
+local acq_feed = assert(OPDS.parse(
+  [[<feed xmlns:opds="http://opds-spec.org/2010/catalog"><title>Acq</title>
+  <entry><title>Free PDF and Buy EPUB</title>
+    <link rel="http://opds-spec.org/acquisition/buy" type="application/epub+zip" href="/buy.epub">
+      <opds:price currencycode="USD">9.99</opds:price>
+    </link>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/pdf" href="/free.pdf"/>
+    <link rel="http://opds-spec.org/acquisition/sample" type="application/epub+zip" href="/sample.epub"/>
+    <link rel="http://opds-spec.org/acquisition/buy" type="text/html" href="/paywall">
+      <opds:indirectAcquisition type="application/vnd.adobe.adept+xml">
+        <opds:indirectAcquisition type="application/epub+zip"/>
+      </opds:indirectAcquisition>
+    </link>
+  </entry>
+  <entry><title>Buy Only</title>
+    <link rel="http://opds-spec.org/acquisition/buy" type="application/epub+zip" href="/only-buy.epub">
+      <opds:price currencycode="EUR">5.50</opds:price>
+    </link>
+  </entry>
+  <entry><title>Preview HTML</title>
+    <link rel="http://opds-spec.org/acquisition/preview" type="text/html" href="/preview.html"/>
+    <link rel="subsection" href="/shelf"/>
+  </entry>
+  <entry><title>Indirect Only</title>
+    <link rel="http://opds-spec.org/acquisition/buy" type="text/html" href="/page.html">
+      <opds:indirectAcquisition type="application/epub+zip"/>
+    </link>
+    <link rel="subsection" href="/shelf2"/>
+  </entry>
+  <entry><title>Sample Only</title>
+    <link rel="http://opds-spec.org/acquisition/sample" type="application/epub+zip" href="/sample.epub"/>
+  </entry>
+</feed>]],
+  'https://x.org/opds/'
+))
+eq(#acq_feed.entries, 5, 'acquisition entries kept when direct or navigable')
+local free_entry = acq_feed.entries[1]
+eq(#free_entry.acquisitions, 1, 'restricted links hidden when open access exists')
+eq(free_entry.acquisitions[1].href, 'https://x.org/free.pdf', 'open access chosen over buy epub')
+eq(free_entry.links[1].price, '9.99', 'buy price parsed')
+eq(free_entry.links[1].currency, 'USD', 'buy currency parsed')
+eq(free_entry.links[4].indirect[1], 'application/vnd.adobe.adept+xml', 'outer indirect type kept')
+eq(free_entry.links[4].indirect[2], 'application/epub+zip', 'nested indirect type kept')
+eq(free_entry.links[4].indirect_acquisitions, free_entry.links[4].indirect, 'indirect alias shared')
+local buy_only = acq_feed.entries[2]
+eq(buy_only.acquisitions[1].href, 'https://x.org/only-buy.epub', 'buy link kept as fallback')
+eq(buy_only.acquisitions[1].price, '5.50', 'fallback buy price kept')
+eq(buy_only.acquisitions[1].currency, 'EUR', 'fallback buy currency kept')
+eq(#acq_feed.entries[3].acquisitions, 0, 'html preview filtered')
+eq(acq_feed.entries[3].navigation, 'https://x.org/shelf', 'preview-only entry stays navigable')
+eq(#acq_feed.entries[4].acquisitions, 0, 'indirect html filtered')
+eq(acq_feed.entries[4].links[1].indirect[1], 'application/epub+zip', 'indirect metadata kept on link')
+eq(acq_feed.entries[4].navigation, 'https://x.org/shelf2', 'indirect-only entry stays navigable')
+eq(acq_feed.entries[5].acquisitions[1].href, 'https://x.org/sample.epub', 'sample epub fallback kept')
+
+local BookModule = dofile('src/models/book.lua')
+eq(
+  BookModule.prefer({
+    { rel = 'http://opds-spec.org/acquisition/buy', type = 'application/epub+zip', href = 'buy.epub' },
+    { rel = 'http://opds-spec.org/acquisition/open-access', type = 'application/pdf', href = 'free.pdf' },
+  }).href,
+  'free.pdf',
+  'prefer ranks open access over buy epub'
+)
+eq(
+  BookModule.prefer({
+    { rel = 'http://opds-spec.org/acquisition/sample', type = 'application/epub+zip', href = 'sample.epub' },
+    { rel = 'http://opds-spec.org/acquisition', type = 'application/pdf', href = 'free.pdf' },
+  }).href,
+  'free.pdf',
+  'prefer ranks generic acquisition over sample epub'
+)
+eq(
+  BookModule.prefer({
+    { rel = 'http://opds-spec.org/acquisition/open-access', type = 'application/pdf', href = 'free.pdf' },
+    { rel = 'http://opds-spec.org/acquisition', type = 'application/epub+zip', href = 'free.epub' },
+  }).href,
+  'free.epub',
+  'prefer keeps epub within unrestricted acquisitions'
+)
+eq(
+  BookModule.prefer({
+    {
+      rel = 'http://opds-spec.org/acquisition/buy',
+      type = 'text/html',
+      href = 'page.html',
+      indirect = { 'application/epub+zip' },
+    },
+  }),
+  nil,
+  'prefer skips unsupported indirect html'
+)
+eq(BookModule.from_entry(free_entry).href, 'https://x.org/free.pdf', 'book model uses open access fallback')
+
+local art = assert(OPDS.parse(
+  [[<feed>
+  <entry><title>SVG first</title>
+    <link rel="http://opds-spec.org/image" type="image/svg+xml" href="/cover.svg"/>
+    <link rel="http://opds-spec.org/image" type="image/jpeg" href="/cover.jpg"/>
+    <link rel="http://opds-spec.org/acquisition" href="/a.epub"/>
+  </entry>
+  <entry><title>Only SVG</title>
+    <link rel="http://opds-spec.org/image/thumbnail" type="image/svg+xml" href="/vector.svg"/>
+    <link rel="http://opds-spec.org/acquisition" href="/b.epub"/>
+  </entry>
+  <entry><title>SVG full raster thumb</title>
+    <link rel="http://opds-spec.org/image" type="image/svg+xml" href="/cover.svg"/>
+    <link rel="http://opds-spec.org/image/thumbnail" type="image/png" href="/thumb.png"/>
+    <link rel="http://opds-spec.org/acquisition" href="/c.epub"/>
+  </entry>
+  <entry><title>Data cover</title>
+    <link rel="http://opds-spec.org/image/thumbnail" type="image/png" href="data:image/png;base64,iVBORw0KGgo="/>
+    <link rel="http://opds-spec.org/acquisition" href="/d.epub"/>
+  </entry>
+</feed>]],
+  'https://x.org/'
+))
+eq(art.entries[1].cover, 'https://x.org/cover.jpg', 'svg image skipped for jpeg')
+eq(art.entries[2].cover, 'https://x.org/vector.svg', 'svg kept when no raster exists')
+eq(art.entries[3].cover, 'https://x.org/thumb.png', 'raster thumbnail beats svg full image')
+eq(art.entries[4].cover, 'data:image/png;base64,iVBORw0KGgo=', 'data url cover retained')
+eq(art.entries[4].cover_thumb, 'data:image/png;base64,iVBORw0KGgo=', 'data url thumbnail retained')
+
+local picked = OPDS.parse_search_description(
+  [[<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <Url type="text/html" template="https://x.org/html?q={searchTerms}"/>
+  <Url type="application/atom+xml" method="POST" template="https://x.org/post?q={searchTerms}"/>
+  <Url type="application/atom+xml" template="search?q={searchTerms}"/>
+  <Url type="application/atom+xml;profile=opds-catalog;kind=acquisition" template="catalog?q={searchTerms}&amp;sort=new"/>
+  <Url type="application/atom+xml;profile=opds-catalog" template="https://x.org/other?q={searchTerms}"/>
+</OpenSearchDescription>]],
+  'https://x.org/opds/osd.xml'
+)
+eq(
+  picked,
+  'https://x.org/opds/catalog?q={searchTerms}&sort=new',
+  'kind=acquisition picked and relative template resolved'
+)
+eq(
+  OPDS.parse_search_description(
+    [[<OpenSearchDescription><Url type="text/html" template="https://x.org/?q={searchTerms}"/></OpenSearchDescription>]],
+    'https://x.org/'
+  ),
+  nil,
+  'html search description url ignored'
+)
+
+local prev_feed =
+  assert(OPDS.parse([[<feed><title>P</title><link rel="prev" href="/p1"/></feed>]], 'https://x.org/'))
+eq(prev_feed.prev, 'https://x.org/p1', 'prev alias accepted')
+local previous_feed =
+  assert(OPDS.parse([[<feed><title>P</title><link rel="previous" href="/p0"/></feed>]], 'https://x.org/'))
+eq(previous_feed.prev, 'https://x.org/p0', 'previous still accepted')

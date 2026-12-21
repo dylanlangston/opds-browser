@@ -11,6 +11,29 @@ eq(Image.format('<!DOCTYPE html><html>'), 'html', 'html')
 eq(Image.format('not an image'), nil, 'unknown')
 eq(Image.format(''), nil, 'empty')
 
+local DataURL = dofile('src/image/dataurl.lua')
+eq(DataURL.mime('data:image/png;base64,abc'), 'image/png', 'data url mime')
+eq(DataURL.is('data:image/jpeg;base64,abc'), true, 'data url recognized')
+eq(DataURL.is('https://x.org/c.jpg'), false, 'http url is not data')
+local native_called
+local fake_ctx = {
+  base64 = {
+    decode = function(self, data)
+      native_called = { self, data }
+      return 'bytes'
+    end,
+  },
+}
+local data_bytes, data_mime = DataURL.decode(fake_ctx, 'data:image/png;base64,aGVsbG8=')
+eq(data_bytes, 'bytes', 'native base64 decode used')
+eq(data_mime, 'image/png', 'decoded mime returned')
+check(native_called[1] == fake_ctx.base64, 'decode called on the base64 object')
+eq(native_called[2], 'aGVsbG8=', 'decode receives the base64 payload')
+eq(DataURL.decode({}, 'data:image/png;base64,aGVsbG8='), nil, 'missing native decode degrades')
+eq(DataURL.decode(fake_ctx, 'data:text/html;base64,abc'), nil, 'non-image data url refused')
+eq(DataURL.decode(fake_ctx, 'data:image/svg+xml,%3Csvg%2F%3E'), '<svg/>', 'percent data url decoded')
+eq(DataURL.decode(fake_ctx, 'not-a-data-url'), nil, 'malformed data url refused')
+
 local WebP = dofile('src/image/webp.lua')
 local riff = function(kind, body)
   local n = 4 + 8 + #body

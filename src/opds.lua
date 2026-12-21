@@ -30,7 +30,28 @@ OPDS.search_url = function(feed, query)
   return t .. q
 end
 
-OPDS.parse_search_description = function(text)
+local osd_score = function(c)
+  if not c.attrs.template or c.attrs.template == '' then
+    return nil
+  end
+  local method = tostring(c.attrs.method or ''):match('^%s*(.-)%s*$'):upper()
+  if method ~= '' and method ~= 'GET' then
+    return nil
+  end
+  local typ = tostring(c.attrs.type or ''):lower()
+  if not typ:find('application/atom+xml', 1, true) and not typ:find('opds-catalog', 1, true) then
+    return nil
+  end
+  if typ:find('kind=acquisition', 1, true) then
+    return 3
+  end
+  if typ:find('opds-catalog', 1, true) then
+    return 2
+  end
+  return 1
+end
+
+OPDS.parse_search_description = function(text, base)
   if type(text) ~= 'string' or #text > OPDS.MAX_SEARCH_BYTES then
     return nil
   end
@@ -38,12 +59,19 @@ OPDS.parse_search_description = function(text)
   if not root then
     return nil
   end
+  local best, best_score
   for _, c in ipairs(root.children) do
-    if XML.local_name(c.name) == 'Url' and c.attrs.template then
-      return c.attrs.template
+    if XML.local_name(c.name) == 'Url' then
+      local score = osd_score(c)
+      if score and (not best_score or score > best_score) then
+        best, best_score = c.attrs.template, score
+      end
     end
   end
-  return nil
+  if best and base and base ~= '' then
+    return URL.resolve(base, best)
+  end
+  return best
 end
 
 return OPDS

@@ -4,6 +4,7 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local Session = dofile('src/viewmodels/session.lua')
 local Image = dofile('src/image.lua')
+local DataURL = dofile('src/image/dataurl.lua')
 local Codec = dofile('src/image/codec.lua')
 local Webcover = dofile('src/viewmodels/webcover.lua')
 local Stream = dofile('src/stream.lua')
@@ -121,6 +122,12 @@ next_cover = function()
       return
     end
     if not S.covers[item.url] then
+      if DataURL.is(item.url) then
+        local bytes = DataURL.decode(S.ctx, item.url)
+        local img = bytes and decode(bytes) or nil
+        finish(item, img)
+        return
+      end
       local cached = Webcover.cached(item.url)
       local img = cached and decode(cached)
       if img then
