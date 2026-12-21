@@ -70,8 +70,7 @@ npm run preview  # preview the production build
   (`<a download>`), and keeps a visible "save again" link in the emulator.
   When a source blocks CORS for the file itself (such as Project Gutenberg's
   EPUB downloads), the emulator falls back to a direct browser download in a
-  hidden frame and keeps a "Direct download (browser)" link. The browser uses
-  the server's filename for that fallback file.
+  hidden frame. The browser uses the server's filename for that fallback file.
 - **Build:** the production bundle is not committed; `npm run build` regenerates
   `public/opdsbrowser.lua`. `site/dist` is deployed by
   `.github/workflows/pages.yml` to GitHub Pages.

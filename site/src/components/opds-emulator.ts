@@ -225,14 +225,6 @@ export class OpdsEmulatorElement extends HTMLElement {
   }
 
   private offerDirectDownload(url: string): void {
-    const item = document.createElement('a');
-    item.href = url;
-    item.target = '_blank';
-    item.rel = 'noopener noreferrer';
-    item.className = 'emu-download-link';
-    item.textContent = 'Direct download (browser)';
-    this.downloadLinks.appendChild(item);
-    this.downloadsEl.hidden = false;
     const frame = document.createElement('iframe');
     frame.hidden = true;
     frame.src = url;

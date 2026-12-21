@@ -111,6 +111,7 @@ class OpenGraph(unittest.TestCase):
         self.assertIn('subscribeTheme', component)
         self.assertIn('isDarkTheme()', component)
         self.assertIn('offerDirectDownload', component)
+        self.assertNotIn('Direct download (browser)', component)
         renderer = (SITE / 'src' / 'emulator' / 'renderer.ts').read_text()
         self.assertIn('setSystemDark', renderer)
         self.assertIn('invert !== this.dark', renderer)
