@@ -54,25 +54,41 @@ local FILE_TYPES = {
   pdf = 'application/pdf',
 }
 
-local archive_file = function(body, id)
+local archive_result = function(body)
   local value, _, null = Json.decode(body, S.ctx)
-  local files = type(value) == 'table' and value ~= null and value.result
-  if type(files) ~= 'table' or files == null then
+  if type(value) ~= 'table' or value == null then
+    return nil
+  end
+  local result = value.result
+  if type(result) ~= 'table' or result == null then
+    return nil
+  end
+  return result
+end
+
+local archive_open = function(body)
+  local meta = archive_result(body)
+  if not meta then
+    return false
+  end
+  local restricted = meta['access-restricted-item']
+  return not (restricted == true or (type(restricted) == 'string' and restricted:lower() == 'true'))
+end
+
+local archive_file = function(body, id)
+  local files = archive_result(body)
+  if not files then
     return nil
   end
   local best, best_rank
   for _, file in ipairs(files) do
-    if type(file) == 'table' and file ~= null then
+    if type(file) == 'table' and file ~= nil then
       local name = file.name
       local low = type(name) == 'string' and name:lower() or ''
       local ext = low:match('%.(%a+)$')
       local kind = ext and FILE_TYPES[ext]
-      if
-        kind
-        and file.private ~= true
-        and not low:find('_lcp', 1, true)
-        and not low:find('_encrypted', 1, true)
-      then
+      local hidden = file.private == true or file.private == 'true'
+      if kind and not hidden and not low:find('_lcp', 1, true) and not low:find('_encrypted', 1, true) then
         local rank = ext == 'epub' and 2 or 1
         if ext == 'epub' and low == (id .. '.epub'):lower() then
           rank = 3
@@ -167,6 +183,32 @@ Booklinks.load = function(urls)
     end
     local url = list[index]
     index = index + 1
+    local id = archive_id(url)
+    if id then
+      return request(
+        'https://archive.org/metadata/' .. URL.urlencode(id) .. '/metadata',
+        { ['Accept'] = 'application/json' },
+        function(meta_body, meta_err)
+          if meta_err or type(meta_body) ~= 'string' or not archive_open(meta_body) then
+            return next()
+          end
+          request(
+            'https://archive.org/metadata/' .. URL.urlencode(id) .. '/files',
+            { ['Accept'] = 'application/json' },
+            function(files_body, files_err)
+              if not files_err and type(files_body) == 'string' then
+                local found = archive_file(files_body, id)
+                if found then
+                  best = better(best, found)
+                  return finish()
+                end
+              end
+              next()
+            end
+          )
+        end
+      )
+    end
     request(
       url,
       { ['Accept'] = 'application/opds-publication+json, application/opds+json' },
@@ -176,27 +218,6 @@ Booklinks.load = function(urls)
           local feed = OPDS.parse_json(body, final_url or url, S.ctx, { publication = true })
           local entry = feed and feed.entries and feed.entries[1]
           found = entry and pick(entry)
-        end
-        local id = archive_id(url)
-        if id and found then
-          if is_epub(found) then
-            best = better(best, found)
-            return finish()
-          end
-          return request(
-            'https://archive.org/metadata/' .. URL.urlencode(id) .. '/files',
-            { ['Accept'] = 'application/json' },
-            function(meta_body, meta_err)
-              if not meta_err and type(meta_body) == 'string' then
-                local file = archive_file(meta_body, id)
-                if file then
-                  found = better(found, file)
-                end
-              end
-              best = better(best, found)
-              finish()
-            end
-          )
         end
         if found then
           best = better(best, found)
