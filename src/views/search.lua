@@ -10,19 +10,11 @@ local View = {}
 local header_opts = { back = CATALOG.back }
 
 local prev_page = function()
-  if S.results.page_prev then
-    SEARCH.page(-1)
-  else
-    SEARCH.open_results(S.results.prev)
-  end
+  SEARCH.turn(-1)
 end
 
 local next_page = function()
-  if S.results.page_next then
-    SEARCH.page(1)
-  else
-    SEARCH.open_results(S.results.next)
-  end
+  SEARCH.turn(1)
 end
 
 local scroll_list = function(delta)

@@ -35,19 +35,11 @@ local retry = function()
 end
 
 local prev_page = function()
-  if S.feed.page_prev then
-    CATALOG.page(-1)
-  else
-    CATALOG.open(S.feed.prev)
-  end
+  CATALOG.turn(-1)
 end
 
 local next_page = function()
-  if S.feed.page_next then
-    CATALOG.page(1)
-  elseif S.feed.next then
-    CATALOG.open(S.feed.next)
-  end
+  CATALOG.turn(1)
 end
 
 local scroll_list = function(delta)

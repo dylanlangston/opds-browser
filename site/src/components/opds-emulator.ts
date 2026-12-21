@@ -7,6 +7,10 @@ const HEIGHT = 800;
 const TEMPLATE = `
 <div class="emu" data-state="loading">
   <div class="emu-device">
+    <button type="button" class="emu-side emu-side--up" data-role="side-up"
+      aria-label="Previous page or scroll up" title="Previous / scroll up"></button>
+    <button type="button" class="emu-side emu-side--down" data-role="side-down"
+      aria-label="Next page or scroll down" title="Next / scroll down"></button>
     <div class="emu-screen">
       <canvas class="emu-canvas" width="${WIDTH}" height="${HEIGHT}" tabindex="0"
         aria-label="OPDS Browser interactive emulator"></canvas>
@@ -45,7 +49,7 @@ const TEMPLATE = `
     </div>
   </div>
   <div class="emu-controls">
-    <span class="emu-controls__hint">Esc = Back · drag to scroll</span>
+    <span class="emu-controls__hint">Esc = Back · side buttons page/scroll</span>
     <e-dropdown class="emu-options" align="right">
       <e-float-button slot="trigger" icon="more" label="Emulator options" primary="false"></e-float-button>
       <e-dropdown-item icon="refresh" label="Reset app"></e-dropdown-item>
@@ -138,6 +142,11 @@ export class OpdsEmulatorElement extends HTMLElement {
       if (target?.closest('[data-role="back"]')) {
         this.cancelDialog();
         this.emulator?.back();
+        return;
+      }
+      const side = target?.closest<HTMLElement>('[data-role="side-up"], [data-role="side-down"]');
+      if (side) {
+        this.pressKey(side.dataset.role === 'side-up' ? 'up' : 'down');
       }
     });
     this.addEventListener('e-click', (event) => {
@@ -188,8 +197,30 @@ export class OpdsEmulatorElement extends HTMLElement {
       if (event.key === 'Escape' || event.key === 'Backspace') {
         event.preventDefault();
         this.emulator?.back();
+        return;
+      }
+      if (
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'PageUp'
+      ) {
+        event.preventDefault();
+        this.pressKey('up');
+      } else if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowRight' ||
+        event.key === 'PageDown'
+      ) {
+        event.preventDefault();
+        this.pressKey('down');
       }
     });
+  }
+
+  private pressKey(key: 'up' | 'down'): void {
+    this.cancelDialog();
+    this.emulator?.sendKey('down', key);
+    this.emulator?.sendKey('up', key);
   }
 
   private button(role: string): HTMLElement {

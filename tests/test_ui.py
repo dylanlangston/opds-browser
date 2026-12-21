@@ -2354,6 +2354,52 @@ class Browse(unittest.TestCase):
             host.draw()
         self.assertIn('Download', host.texts(), 'still on the book screen')
 
+    def test_side_keys_page_lists(self):
+        entries = ''.join(
+            f'<entry><title>Book {i}</title>'
+            '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+            f'href="https://books.example.com/{i}.epub"/></entry>'
+            for i in range(1, 16)
+        )
+        feed = f'<feed><title>Many Books</title>{entries}</feed>'.encode()
+        host, _ = boot(catalog({ROOT_URL: (200, feed, {})}))
+        self.assertIn('1/3', host.texts())
+        self.assertIn('Book 1', host.texts())
+        host.key('down')
+        texts = host.texts()
+        self.assertIn('2/3', texts)
+        self.assertIn('Book 8', texts)
+        self.assertNotIn('Book 1', texts)
+        host.key('up')
+        texts = host.texts()
+        self.assertIn('1/3', texts)
+        self.assertIn('Book 1', texts)
+        state_event = (
+            "(function() return on_input(ctx, {type='key', key='down', state='down'}) end)()"
+        )
+        host.L.eval(state_event)
+        host.draw()
+        self.assertIn('2/3', host.texts(), 'single state=down key events also page lists')
+
+    def test_side_keys_scroll_book(self):
+        summary = ' '.join(f'line{i}' for i in range(900))
+        feed = (
+            '<feed><title>Shelf</title><entry><title>Long Book</title>'
+            '<author><name>A. Author</name></author>'
+            f'<content type="text">{summary}</content>'
+            '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+            'href="https://books.example.com/1.epub"/></entry></feed>'
+        ).encode()
+        host, _ = boot(catalog({ROOT_URL: (200, feed, {})}))
+        host.tap_label('Long Book')
+        before = host.texts()
+        host.key('down')
+        after = host.texts()
+        self.assertNotEqual(before, after, 'the down key scrolls the book page down')
+        host.key('up')
+        self.assertEqual(before, host.texts(), 'the up key scrolls the book page back up')
+        self.assertIn('Download', host.texts(), 'still on the book screen')
+
     def test_duplicate_titles_show_their_edition_id(self):
         feed = ('<feed><title>Dupes</title>'
                 '<entry><title>Alice</title><id>https://www.gutenberg.org/ebooks/11.opds</id>'

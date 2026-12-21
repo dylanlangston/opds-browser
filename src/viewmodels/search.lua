@@ -84,6 +84,37 @@ Search.page = function(delta)
   H.invalidate()
 end
 
+Search.turn = function(delta)
+  if delta == 0 then
+    return false
+  end
+  delta = delta > 0 and 1 or -1
+  local feed = S.results
+  if not feed then
+    return false
+  end
+  if delta > 0 then
+    if feed.page_next then
+      Search.page(1)
+      return true
+    end
+    if feed.next then
+      Search.open_results(feed.next)
+      return true
+    end
+  else
+    if feed.page_prev then
+      Search.page(-1)
+      return true
+    end
+    if feed.prev then
+      Search.open_results(feed.prev)
+      return true
+    end
+  end
+  return false
+end
+
 Search.run = function()
   LOG.debug('search', 'query ' .. tostring(S.query))
   template_ready(function()

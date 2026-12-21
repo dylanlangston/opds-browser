@@ -144,6 +144,8 @@ View.draw = function(g)
     + #summary_lines * f.small.line_height
   local viewport = bottom - top
   local max_scroll = math.max(0, content - viewport)
+  S.book_max_scroll = max_scroll
+  S.book_viewport = viewport
   S.book_scroll = math.max(0, math.min(S.book_scroll or 0, max_scroll))
   local offset = S.book_scroll
   local y = top - offset

@@ -7,11 +7,12 @@ local I18N = dofile('src/i18n.lua')
 local THEME = dofile('src/theme.lua')
 local MODELS = dofile('src/models.lua')
 local CATALOG = dofile('src/viewmodels/catalog.lua')
+local SEARCH = dofile('src/viewmodels/search.lua')
 local UI = dofile('src/ui.lua')
 local HOME = dofile('src/views/home.lua')
 local FEED = dofile('src/views/feed.lua')
 local BOOK = dofile('src/views/book.lua')
-local SEARCH = dofile('src/views/search.lua')
+local SEARCH_VIEW = dofile('src/views/search.lua')
 local SETTINGS = dofile('src/views/settings.lua')
 local SOURCE = dofile('src/views/source.lua')
 local DIAG = dofile('src/views/diag.lua')
@@ -30,7 +31,7 @@ local VIEWS = {
   book = BOOK,
   settings = SETTINGS,
   source = SOURCE,
-  search = SEARCH,
+  search = SEARCH_VIEW,
   feed = FEED,
   diag = DIAG,
 }
@@ -105,22 +106,80 @@ local draw = function(ctx, g)
   STATUS.draw(canvas)
 end
 
+local step = function(delta)
+  if S.screen == 'book' then
+    if S.cover_full then
+      return true
+    end
+    local before = S.book_scroll or 0
+    local max = S.book_max_scroll or 0
+    local viewport = S.book_viewport or 400
+    local amount = math.max(80, math.floor(viewport * 0.8))
+    local target = math.max(0, math.min(max, before + delta * amount))
+    if target ~= before then
+      S.book_scroll = target
+      H.invalidate()
+    end
+    return true
+  elseif S.screen == 'feed' then
+    CATALOG.turn(delta)
+    return true
+  elseif S.screen == 'search' then
+    SEARCH.turn(delta)
+    return true
+  elseif S.screen == 'home' then
+    local pages = math.max(1, math.ceil(#S.sources / 8))
+    local current = math.max(1, math.min(pages, S.home_page or 1))
+    local target = current + delta
+    if pages > 1 and target >= 1 and target <= pages then
+      S.home_page = target
+      H.invalidate()
+    end
+    return true
+  elseif S.screen == 'settings' then
+    local pages = math.max(1, math.ceil(#S.sources / 4))
+    local current = math.max(1, math.min(pages, S.src_page or 1))
+    local target = current + delta
+    if pages > 1 and target >= 1 and target <= pages then
+      S.src_page = target
+      H.invalidate()
+    end
+    return true
+  end
+  return true
+end
+
 local input = function(ctx, ev)
   if not ev then
     return
   end
   if ev.type == 'key' then
-    if ev.key ~= 'back' then
+    if ev.key == 'back' then
+      if ev.phase == 'up' then
+        if S.alert then
+          ALERT.cancel()
+          return true
+        end
+        return CATALOG.back()
+      end
+      return true
+    end
+    local delta = nil
+    if ev.key == 'up' or ev.key == 'left' then
+      delta = -1
+    elseif ev.key == 'down' or ev.key == 'right' then
+      delta = 1
+    else
       return
     end
-    if ev.phase == 'up' then
-      if S.alert then
-        ALERT.cancel()
-        return true
-      end
-      return CATALOG.back()
+    local pressed = ev.phase == 'up' or (ev.phase == nil and (ev.state == nil or ev.state == 'down'))
+    if not pressed then
+      return true
     end
-    return true
+    if S.alert then
+      return true
+    end
+    return step(delta)
   end
   if ev.type ~= 'pointer' then
     return

@@ -215,6 +215,37 @@ Catalog.page = function(delta)
   H.invalidate()
 end
 
+Catalog.turn = function(delta)
+  if delta == 0 then
+    return false
+  end
+  delta = delta > 0 and 1 or -1
+  local feed = S.feed
+  if not feed then
+    return false
+  end
+  if delta > 0 then
+    if feed.page_next then
+      Catalog.page(1)
+      return true
+    end
+    if feed.next then
+      Catalog.open(feed.next)
+      return true
+    end
+  else
+    if feed.page_prev then
+      Catalog.page(-1)
+      return true
+    end
+    if feed.prev then
+      Catalog.open(feed.prev)
+      return true
+    end
+  end
+  return false
+end
+
 Catalog.can_back = function()
   return S.cover_full == true or S.screen ~= 'home'
 end
@@ -322,6 +353,8 @@ Catalog.entry = function(e)
   S.book_from = S.screen
   S.book = MODELS.book(e)
   S.book_scroll = 0
+  S.book_max_scroll = 0
+  S.book_viewport = 0
   S.cover_full = nil
   S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
   S.download = nil
