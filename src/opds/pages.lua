@@ -32,6 +32,9 @@ local take = function(feed, meta)
   feed.up = feed.up or meta.up
   feed.search = feed.search or meta.search
   feed.search_type = feed.search_type or meta.search_type
+  if meta.base then
+    feed.base = meta.base
+  end
 end
 
 local header = function(text, base)
@@ -197,7 +200,11 @@ Pages.step = function(job)
           if #text < cap then
             text = text .. buf:sub(1, math.min(cap - #text, s - 1))
           end
-          take(job.feed, header(text, job.base))
+          local meta = header(text, job.base)
+          take(job.feed, meta)
+          if meta and meta.base then
+            job.base = meta.base
+          end
           job.header_done = true
           job.header_keep = ''
         end

@@ -29,17 +29,18 @@ end
 
 local template_ready = function(next_fn)
   local link = S.feed and S.feed.search
-  if link and (S.feed.search_type or ''):find('opensearchdescription', 1, true) then
+  if link and (S.feed.search_type or ''):lower():find('opensearchdescription', 1, true) then
     S.search_template = nil
-    H.request(link, function(body, err)
+    H.request(link, function(body, err, _, _, _, final)
       if body and not err then
-        S.search_template = OPDS.parse_search_description(body)
+        local base = final or (S.feed and S.feed.base) or link
+        S.search_template = OPDS.parse_search_description(body, base)
       end
       if not S.search_template then
         S.search_template = guess_template()
       end
       next_fn()
-    end)
+    end, { ['Accept'] = 'application/opensearchdescription+xml' })
   else
     S.search_template = link or guess_template()
     next_fn()

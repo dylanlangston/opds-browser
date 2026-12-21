@@ -272,7 +272,11 @@ Download.start = function()
       if parts > MAX_PARTS then
         return finish(true)
       end
-      local range = { Range = 'bytes=' .. offset .. '-' .. (offset + PART - 1) }
+      local accept = book.type ~= '' and book.type or '*/*'
+      local range = {
+        Range = 'bytes=' .. offset .. '-' .. (offset + PART - 1),
+        ['Accept'] = accept,
+      }
       job_cancel = H.request(book.href, function(body, err, headers, nbytes, status)
         job_cancel = nil
         if cancelled then

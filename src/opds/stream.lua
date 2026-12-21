@@ -34,12 +34,14 @@ Stream.parse = function(text, base)
     return nil, 'malformed'
   end
   LOG.verbose('opds', 'parse ' .. #text .. ' bytes')
-  local feed = { entries = {}, links = {} }
+  local feed = { entries = {}, links = {}, base = base }
   local names, holders, fields = {}, {}, {}
   local field_parts, field_bytes = {}, {}
+  local bases, link_stack, specials = {}, {}, {}
   local norm = {}
   local entry
   local root
+  local root_base = base
   local summary_depth = 0
   local summary_parts = {}
   local summary_bytes = 0
@@ -88,6 +90,15 @@ Stream.parse = function(text, base)
     local n = #names + 1
     names[n] = name
     field_parts[n], field_bytes[n] = nil, 0
+    local parent_base = bases[n - 1] or base
+    local ebase = parent_base
+    if tag.attrs and tag.attrs['xml:base'] then
+      ebase = URL.resolve(parent_base, XML.unescape(tag.attrs['xml:base']))
+    end
+    bases[n] = ebase
+    if n == 1 then
+      root_base = ebase
+    end
     if name == 'content' or name == 'summary' then
       summary_depth = summary_depth + 1
     end
@@ -95,6 +106,7 @@ Stream.parse = function(text, base)
       entry = Entry.new()
       summary_parts = {}
       summary_bytes = 0
+      link_stack[n] = link_stack[n - 1]
       return
     end
     local holder, field
@@ -114,11 +126,40 @@ Stream.parse = function(text, base)
       end
     end
     holders[n], fields[n] = holder, field
-    if name == 'link' and tag.attrs and tag.attrs.href then
-      local link = Entry.link(base, tag.attrs)
-      local list = entry and entry.links or feed.links
-      if #list < Stream.MAX_LINKS then
-        list[#list + 1] = link
+    local parent_link = link_stack[n - 1]
+    if name == 'link' then
+      local link
+      if tag.attrs and tag.attrs.href then
+        link = Entry.link(ebase, tag.attrs)
+        local list = entry and entry.links or feed.links
+        if #list < Stream.MAX_LINKS then
+          list[#list + 1] = link
+        end
+      end
+      link_stack[n] = link
+    else
+      link_stack[n] = parent_link
+      if parent_link and name == 'price' then
+        holders[n] = parent_link
+        specials[n] = {
+          kind = 'price',
+          link = parent_link,
+          currency = tag.attrs
+              and (tag.attrs.currencycode or tag.attrs.currencyCode or tag.attrs.currency)
+              and XML.unescape(tag.attrs.currencycode or tag.attrs.currencyCode or tag.attrs.currency)
+            or nil,
+        }
+      elseif parent_link and name == 'indirectAcquisition' and tag.attrs and tag.attrs.type then
+        local typ = XML.unescape(tag.attrs.type)
+        if typ ~= '' then
+          local list = parent_link.indirect
+          if not list then
+            list = {}
+            parent_link.indirect = list
+            parent_link.indirect_acquisitions = list
+          end
+          list[#list + 1] = typ
+        end
       end
     end
   end
@@ -160,12 +201,25 @@ Stream.parse = function(text, base)
   function handler:endtag(tag)
     local name = lname(tag.name)
     local n = #names
+    local element_base = bases[n] or base
+    local spec = specials[n]
+    if spec and spec.kind == 'price' and field_parts[n] then
+      local amount = trim(table.concat(field_parts[n]))
+      if amount ~= '' then
+        spec.link.price = amount
+        if spec.currency and spec.currency ~= '' then
+          spec.link.currency = spec.currency
+        end
+      end
+    end
+    specials[n] = nil
     local holder, field = holders[n], fields[n]
     if holder and field and field_parts[n] then
       holder[field] = table.concat(field_parts[n])
     end
     names[n], holders[n], fields[n] = nil, nil, nil
     field_parts[n], field_bytes[n] = nil, 0
+    bases[n], link_stack[n] = nil, nil
     if (name == 'content' or name == 'summary') and summary_depth > 0 then
       summary_depth = summary_depth - 1
     end
@@ -176,7 +230,7 @@ Stream.parse = function(text, base)
         summary_bytes = 0
       end
       if #feed.entries < Stream.MAX_ENTRIES then
-        local done = Entry.finish(entry, base)
+        local done = Entry.finish(entry, element_base)
         if (done.title ~= '' or done.id ~= nil) and Entry.actionable(done) then
           feed.entries[#feed.entries + 1] = done
         end
@@ -196,10 +250,11 @@ Stream.parse = function(text, base)
   end
   feed.title = trim(feed.title)
   feed.subtitle = trim(feed.subtitle)
+  feed.base = root_base
   for _, l in ipairs(feed.links) do
     if l.rel == 'next' then
       feed.next = l.href
-    elseif l.rel == 'previous' then
+    elseif l.rel == 'previous' or l.rel == 'prev' then
       feed.prev = l.href
     elseif (l.rel == 'up' or l.rel == 'start') and not feed.up then
       feed.up = l.href

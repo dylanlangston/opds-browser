@@ -31,3 +31,31 @@ eq(
   'b.epub',
   'epub preferred'
 )
+eq(
+  BookModule.prefer({
+    { href = 'buy.epub', type = 'application/epub+zip', rel = 'http://opds-spec.org/acquisition/buy' },
+    { href = 'free.pdf', type = 'application/pdf', rel = 'http://opds-spec.org/acquisition/open-access' },
+  }).href,
+  'free.pdf',
+  'open access beats buy epub'
+)
+eq(
+  BookModule.prefer({
+    { href = 'sample.epub', type = 'application/epub+zip', rel = 'http://opds-spec.org/acquisition/sample' },
+    { href = 'free.pdf', type = 'application/pdf', rel = 'http://opds-spec.org/acquisition' },
+  }).href,
+  'free.pdf',
+  'generic acquisition beats sample epub'
+)
+eq(
+  BookModule.prefer({
+    {
+      href = 'bad.html',
+      type = 'text/html',
+      rel = 'http://opds-spec.org/acquisition/buy',
+      indirect = { 'application/epub+zip' },
+    },
+  }),
+  nil,
+  'indirect paywall page is never preferred'
+)

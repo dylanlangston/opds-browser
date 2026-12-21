@@ -3,6 +3,7 @@ local S = dofile('src/viewmodels/state.lua')
 local H = dofile('src/viewmodels/host.lua')
 local Session = dofile('src/viewmodels/session.lua')
 local Image = dofile('src/image.lua')
+local DataURL = dofile('src/image/dataurl.lua')
 local Codec = dofile('src/image/codec.lua')
 local BMPWrite = dofile('src/image/bmp_write.lua')
 local Covercache = dofile('src/viewmodels/covercache.lua')
@@ -113,6 +114,30 @@ Coverfull.load = function(url)
   local name = 'h' .. tostring(counter % 1000) .. '.tmp'
   local task
   task = Async.spawn(function()
+    if DataURL.is(url) then
+      local bytes = DataURL.decode(S.ctx, url)
+      local img = bytes and decode_bytes(bytes) or nil
+      if Async.cancelled() or mygen ~= gen or S.cover_hires_url ~= url then
+        if img then
+          pcall(function()
+            img:release()
+          end)
+        end
+        return
+      end
+      job = nil
+      if img then
+        S.cover_hires, S.cover_hires_loading = img, false
+        S.cover_hires_failed = nil
+        LOG.debug('coverfull', 'ready ' .. url)
+      else
+        S.cover_hires_loading = false
+        S.cover_hires_failed = url
+        LOG.debug('coverfull', 'failed ' .. url)
+      end
+      H.invalidate()
+      return
+    end
     local cached = cache_key and Covercache.load(cache_key) or nil
     local img = cached and decode_bytes(cached) or nil
     if img then

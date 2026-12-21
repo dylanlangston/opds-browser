@@ -89,6 +89,7 @@ function Net.get(ctx, url, opts, cb)
     headers['Authorization'] = auth
   end
   local settled, hops, cancelled, job, busies = false, 0, false, nil, 0
+  local final_url = url
   local function done(body, err, resp_headers, nbytes, status)
     if settled or cancelled then
       return
@@ -96,7 +97,7 @@ function Net.get(ctx, url, opts, cb)
     settled = true
     job = nil
     if cb then
-      cb(body, err, resp_headers, nbytes, status)
+      cb(body, err, resp_headers, nbytes, status, final_url)
     end
   end
   local send
@@ -151,6 +152,7 @@ function Net.get(ctx, url, opts, cb)
     if settled or cancelled then
       return
     end
+    final_url = target
     local req = { url = target, headers = headers, timeout_ms = opts.timeout_ms or 30000 }
     if opts.method then
       req.method = opts.method

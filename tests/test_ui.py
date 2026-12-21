@@ -835,6 +835,27 @@ class Browse(unittest.TestCase):
         self.assertTrue(any('alice' in t for t in texts), 'the query stays visible')
         self.assertIn('image', kinds(host))
 
+    def test_search_description_uses_opensearch_accept_and_relative_template(self):
+        log = []
+        osd = b'''<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+<Url type="text/html" template="https://www.gutenberg.org/html?q={searchTerms}"/>
+<Url type="application/atom+xml;profile=opds-catalog;kind=acquisition" method="POST" template="https://www.gutenberg.org/post?q={searchTerms}"/>
+<Url type="application/atom+xml;profile=opds-catalog;kind=acquisition" template="../ebooks/search.opds/?query={searchTerms}"/>
+</OpenSearchDescription>'''
+        routes = {
+            ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+            OSD_URL: (200, osd, {}),
+            SEARCH_URL: (200, SEARCH_FEED, {}),
+        }
+        host, _ = boot(catalog(routes, log))
+        host.tap_label('Book, author, subject…')
+        host.type_text('alice')
+        host.draw()
+        self.assertIn('Alice in Wonderland', host.texts())
+        osd_headers = [headers for url, headers in log if url == OSD_URL]
+        self.assertEqual(len(osd_headers), 1, log)
+        self.assertEqual(osd_headers[0].get('Accept'), 'application/opensearchdescription+xml')
+
     def test_back_from_search_clears_the_feed_search_bar(self):
         routes = {
             ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
@@ -964,6 +985,57 @@ class Browse(unittest.TestCase):
         host2, _ = boot(catalog({CALIBRE_URL: (401, b'', {})}),
                         settings=settings_text(CALIBRE_URL, 'dylan', 'wrong'))
         self.assertIn('Wrong user name or password', host2.texts())
+
+    def test_download_requests_the_acquisition_type(self):
+        payload = b'PK\x03\x04' + b'epub data ' * 100
+        typed = 'https://books.example.com/typed.epub'
+        untyped = 'https://books.example.com/untyped.fb2'
+        feed = (
+            b'<feed><title>Types</title>'
+            b'<entry><title>Typed Book</title>'
+            b'<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="'
+            + typed.encode()
+            + b'"/></entry>'
+            b'<entry><title>Untyped Book</title>'
+            b'<link rel="http://opds-spec.org/acquisition" href="' + untyped.encode() + b'"/></entry>'
+            b'</feed>'
+        )
+        log = []
+        routes = {
+            ROOT_URL: (200, feed, {}),
+            typed: (200, payload, {}),
+            untyped: (200, b'<FictionBook/>', {}),
+        }
+        host, work = boot(catalog(routes, log))
+        host.tap_label('Typed Book')
+        host.tap_label('Download')
+        host.key('back')
+        host.tap_label('Untyped Book')
+        host.tap_label('Download')
+        accepts = {url: headers.get('Accept') for url, headers in log if url in (typed, untyped)}
+        self.assertEqual(accepts.get(typed), 'application/epub+zip')
+        self.assertEqual(accepts.get(untyped), '*/*')
+        self.assertEqual(len(list((work / 'user' / 'Downloads').iterdir())), 2)
+
+    def test_redirected_feed_resolves_relative_links_against_final_url(self):
+        final_url = 'https://www.gutenberg.org/moved/feed.opds'
+        payload = b'PK\x03\x04' + b'redirected data ' * 100
+        feed = b'''<feed><title>Moved</title>
+<entry><title>Moved Book</title>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="book.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (302, b'', {'Location': final_url}),
+            final_url: (200, feed, {}),
+            'https://www.gutenberg.org/moved/book.epub': (200, payload, {}),
+        }
+        host, work = boot(catalog(routes))
+        self.assertIn('Moved Book', host.texts())
+        host.tap_label('Moved Book')
+        host.tap_label('Download')
+        saved = list((work / 'user' / 'Downloads').iterdir())
+        self.assertEqual(len(saved), 1, (saved, host.texts()))
+        self.assertEqual(saved[0].read_bytes(), payload)
 
     def test_download_writes_to_the_chosen_folder(self):
         payload = b'PK\x03\x04' + b'epub data ' * 200

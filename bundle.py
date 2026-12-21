@@ -4,14 +4,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ORDER = [
     'log', 'guard', 'xml_scan', 'xml', 'async', 'stream', 'async_seq', 'image/source', 'image/chars',
-    'image/checksum', 'image', 'image/bmp', 'image/bmp_write',
+    'image/checksum', 'image', 'image/dataurl', 'image/bmp', 'image/bmp_write',
     'image/jpeg/meta',
     'image/jpeg/bits', 'image/jpeg/scan', 'image/jpeg', 'image/png',
     'image/gif/lzw', 'image/gif/blocks', 'image/gif/rows', 'image/gif/walk', 'image/gif', 'image/webp',
     'image/vp8/bool', 'image/vp8/data', 'image/vp8/plane', 'image/vp8/submodes',
     'image/vp8/predict', 'image/vp8/transform', 'image/vp8/recon', 'image/vp8/header',
     'image/vp8/modes', 'image/vp8/tokens', 'image/vp8/decoder', 'image/codec',
-    'opds/url', 'opds/entry', 'opds/stream', 'opds/reader', 'opds/pages', 'opds',
+    'opds/url', 'opds/acquisition', 'opds/links', 'opds/images', 'opds/entry', 'opds/stream', 'opds/reader', 'opds/pages', 'opds',
     'i18n_data/*', 'i18n',
     'theme',
     'models/mime', 'models/settings', 'models/source', 'models/book', 'models/download', 'models',
