@@ -42,6 +42,10 @@ npm run preview  # preview the production build
   (`JSON.parse` + Lua table conversion) so OPDS 2.0 feeds decode without the
   Lua fallback's overhead; the app still keeps its fallback for hosts without
   the native API.
+- **CORS preflight:** the browser shim drops the app's explicit `Accept`
+  header from `fetch()` so the browser sends its CORS-safelisted default;
+  Open Library allows only `Content-Type` and `Authorization` in
+  `Access-Control-Allow-Headers`.
 - **Persistence:** the app's `ctx.storage` (`settings.txt`, including source
   addresses and XOR-obfuscated credentials) is mirrored to
   `localStorage['opds-browser-storage-v1']`. `Reset app` keeps saved

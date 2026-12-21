@@ -70,6 +70,8 @@ class OpenGraph(unittest.TestCase):
         self.assertIn("'s.2.url=https://openlibrary.org/opds/'", fs)
         self.assertIn('ctx.json', (SITE / 'src' / 'emulator' / 'host-stubs.lua').read_text())
         self.assertIn('py_json_decode', (SITE / 'src' / 'emulator' / 'emulator.ts').read_text())
+        network = (SITE / 'src' / 'emulator' / 'network.ts').read_text()
+        self.assertIn("key.toLowerCase() !== 'accept'", network)
 
     def test_demo_mentions_open_library(self):
         html = (SITE / 'index.html').read_text()

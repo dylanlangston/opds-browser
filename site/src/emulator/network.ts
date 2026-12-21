@@ -11,11 +11,17 @@ export class BrowserNetwork {
     headers: Record<string, string>,
     body: Uint8Array | null
   ): Promise<NetResult> {
+    const requestHeaders: Record<string, string> = {};
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() !== 'accept') {
+        requestHeaders[key] = value;
+      }
+    }
     let response: Response;
     try {
       response = await fetch(url, {
         method,
-        headers,
+        headers: requestHeaders,
         body: method === 'GET' || method === 'HEAD' ? undefined : (body as BodyInit | null),
         redirect: 'follow',
       });
