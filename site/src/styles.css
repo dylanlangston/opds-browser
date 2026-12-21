@@ -583,9 +583,11 @@ opds-emulator {
 }
 
 .emu-controls {
+  min-height: 36px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 
 .emu-controls__hint {
@@ -594,36 +596,19 @@ opds-emulator {
   text-align: center;
 }
 
-.emu-more {
-  display: block;
+.emu-options {
+  display: inline-flex;
 }
 
-.emu-more .ink-collapse__summary {
-  padding: 10px 12px;
-  font-family: var(--ink-mono);
-  font-size: var(--ink-text-small);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.emu-options .ink-fab {
+  width: 36px;
+  height: 36px;
 }
 
-.emu-more .ink-collapse__body {
-  padding: 0 12px 12px;
-}
-
-.emu-controls__buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.emu-controls e-button {
-  --ink-control-h-lg: 36px;
-}
-
-.emu-controls e-button .ink-btn {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 14px;
+.emu-options .ink-dropdown__menu {
+  top: auto;
+  bottom: calc(100% + 4px);
+  z-index: 30;
 }
 
 .emu-downloads {

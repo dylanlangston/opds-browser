@@ -17,7 +17,7 @@ const TEMPLATE = `
       <div class="emu-overlay emu-overlay--error" data-role="error" role="alert" hidden>
         <span class="emu-kicker">Emulator error</span>
         <p class="emu-error" data-role="error-text"></p>
-        <span class="emu-hint">Reset the app from Emulator controls to try again.</span>
+        <span class="emu-hint">Use Emulator options to reset the app.</span>
       </div>
       <div class="emu-dialog-wrap" data-role="dialog" hidden>
         <div class="emu-dialog ink-card" role="dialog" aria-modal="true" aria-labelledby="emu-dialog-title">
@@ -46,14 +46,11 @@ const TEMPLATE = `
   </div>
   <div class="emu-controls">
     <span class="emu-controls__hint">Esc = Back · drag to scroll</span>
-    <e-collapse class="emu-more">
-      <e-collapse-panel key="controls" heading="Emulator controls">
-        <div class="emu-controls__buttons">
-          <e-button variant="secondary" data-role="reset">Reset app</e-button>
-          <e-button variant="secondary" data-role="clear">Clear data</e-button>
-        </div>
-      </e-collapse-panel>
-    </e-collapse>
+    <e-dropdown class="emu-options" align="right">
+      <e-float-button slot="trigger" icon="more" label="Emulator options" primary="false"></e-float-button>
+      <e-dropdown-item icon="refresh" label="Reset app"></e-dropdown-item>
+      <e-dropdown-item icon="trash" label="Clear data"></e-dropdown-item>
+    </e-dropdown>
   </div>
   <div class="emu-downloads" data-role="downloads" hidden>
     <span class="emu-downloads__label">Browser download</span>
@@ -148,15 +145,23 @@ export class OpdsEmulatorElement extends HTMLElement {
       if (!target) {
         return;
       }
-      if (target.dataset.role === 'reset') {
-        this.cancelDialog();
-        void this.reset();
-      } else if (target.dataset.role === 'clear') {
-        void this.clearData();
-      } else if (target.dataset.role === 'dialog-cancel') {
+      if (target.dataset.role === 'dialog-cancel') {
         this.closeDialog(null);
       } else if (target.dataset.role === 'dialog-ok') {
         this.submitDialog();
+      }
+    });
+    this.addEventListener('e-select', (event) => {
+      const target = event.target as Element | null;
+      if (!target?.closest('.emu-options')) {
+        return;
+      }
+      const index = (event as CustomEvent<{ index?: number }>).detail?.index;
+      if (index === 0) {
+        this.cancelDialog();
+        void this.reset();
+      } else if (index === 1) {
+        void this.clearData();
       }
     });
     this.dialogWrap.addEventListener('pointerdown', (event) => {

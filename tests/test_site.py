@@ -92,8 +92,10 @@ class OpenGraph(unittest.TestCase):
         self.assertIn('data-theme="auto"', html)
         self.assertIn('data-role="theme-toggle"', html)
         self.assertIn('e-float-button', html)
-        self.assertIn('e-collapse', (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text())
-        self.assertIn('emu-home', (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text())
+        component = (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text()
+        self.assertIn('e-dropdown', component)
+        self.assertIn('emu-options', component)
+        self.assertIn('emu-home', component)
         stubs = (SITE / 'src' / 'emulator' / 'host-stubs.lua').read_text()
         self.assertIn('py_system_dark()', stubs)
         theme = (SITE / 'src' / 'theme.ts').read_text()
@@ -110,7 +112,6 @@ class OpenGraph(unittest.TestCase):
         self.assertIn('onDirectDownload', emulator)
         self.assertIn('canReachWithoutCors', emulator)
         self.assertIn('content-range', emulator)
-        component = (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text()
         self.assertIn('subscribeTheme', component)
         self.assertIn('isDarkTheme()', component)
         self.assertIn('offerDirectDownload', component)
@@ -123,7 +124,7 @@ class OpenGraph(unittest.TestCase):
         self.assertIn('initTheme()', main)
         self.assertIn('cycleTheme()', main)
         self.assertIn('@marcomattes/epaper-components/float-button', main)
-        self.assertIn('@marcomattes/epaper-components/collapse', main)
+        self.assertIn('@marcomattes/epaper-components/dropdown', main)
 
 
 if __name__ == '__main__':

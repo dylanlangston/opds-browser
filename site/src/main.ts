@@ -3,7 +3,7 @@ import '@marcomattes/epaper-components/styles/base.css';
 import '@marcomattes/epaper-components/styles/components.css';
 import '@marcomattes/epaper-components/button';
 import '@marcomattes/epaper-components/card';
-import '@marcomattes/epaper-components/collapse';
+import '@marcomattes/epaper-components/dropdown';
 import '@marcomattes/epaper-components/float-button';
 import '@marcomattes/epaper-components/input';
 import '@marcomattes/epaper-components/statistic';
