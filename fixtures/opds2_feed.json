@@ -1,0 +1,204 @@
+{
+  "metadata": {
+    "title": "OPDS 2 Test Catalog",
+    "subtitle": "Shelf",
+    "numberOfItems": 123,
+    "itemsPerPage": 25,
+    "currentPage": 2
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "/opds/",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": ["first", "previous"],
+      "href": "?page=1",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "next",
+      "href": "?page=3",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "last",
+      "href": "?page=5",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "search",
+      "href": "search{?query,title}",
+      "type": "application/opds+json",
+      "templated": true
+    }
+  ],
+  "navigation": [
+    {
+      "href": "/new",
+      "title": "New Publications",
+      "type": "application/opds+json"
+    },
+    {
+      "href": "popular",
+      "title": "Popular",
+      "type": "application/opds+json"
+    }
+  ],
+  "publications": [
+    {
+      "metadata": {
+        "title": "Moby-Dick",
+        "author": "Herman Melville",
+        "identifier": "urn:isbn:978031600000X",
+        "description": "A whale of a tale."
+      },
+      "links": [
+        {
+          "rel": "buy",
+          "href": "/buy/moby",
+          "type": "text/html",
+          "properties": {
+            "price": { "currency": "USD", "value": 4.99 },
+            "indirectAcquisition": [
+              { "type": "application/epub+zip" }
+            ]
+          }
+        },
+        {
+          "rel": "http://opds-spec.org/acquisition/open-access",
+          "href": "/books/moby.epub",
+          "type": "application/epub+zip",
+          "length": 1234
+        },
+        {
+          "rel": "preview",
+          "href": "/sample/moby.epub",
+          "type": "application/epub+zip"
+        }
+      ],
+      "images": [
+        {
+          "href": "/covers/moby.jpg",
+          "type": "image/jpeg",
+          "width": 800,
+          "height": 1200
+        },
+        {
+          "href": "/covers/moby-small.png",
+          "type": "image/png",
+          "width": 200,
+          "height": 300
+        },
+        {
+          "href": "/covers/moby.avif",
+          "type": "image/avif",
+          "width": 1600,
+          "height": 2400
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "title": "Multi Author",
+        "author": [
+          { "name": "Ann Author" },
+          { "name": "Bob Writer" }
+        ],
+        "identifier": "urn:uuid:1111",
+        "summary": "Fallback summary"
+      },
+      "links": [
+        {
+          "rel": ["acquisition", "download"],
+          "href": "multi.epub",
+          "type": "application/epub+zip",
+          "properties": {
+            "price": { "currency": "USD", "value": 0 }
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "title": "Null Fields",
+        "author": null,
+        "description": null
+      },
+      "links": [
+        {
+          "rel": "borrow",
+          "href": "/borrow.epub",
+          "type": "application/epub+zip"
+        },
+        {
+          "rel": "buy",
+          "href": "/buy.epub",
+          "type": "text/html",
+          "properties": {
+            "price": { "currency": "USD", "value": 3 }
+          }
+        }
+      ],
+      "images": [
+        {
+          "href": "/only.avif",
+          "type": "image/avif"
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "metadata": { "title": "Menu Group" },
+      "navigation": [
+        {
+          "href": "/grouped",
+          "title": "Grouped Nav",
+          "type": "application/opds+json"
+        }
+      ]
+    },
+    {
+      "metadata": { "title": "Book Group" },
+      "publications": [
+        {
+          "metadata": {
+            "title": "Grouped Book",
+            "author": { "name": "Group Author" }
+          },
+          "links": [
+            {
+              "rel": "http://opds-spec.org/acquisition",
+              "href": "/grouped.epub",
+              "type": "application/epub+zip"
+            }
+          ],
+          "images": [
+            {
+              "href": "/g.png",
+              "type": "image/png",
+              "width": 100,
+              "height": 150
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "images": [
+    {
+      "href": "/logo.png",
+      "type": "image/png"
+    }
+  ],
+  "facets": [
+    {
+      "metadata": { "title": "Language" },
+      "links": [
+        { "href": "/en", "title": "English" }
+      ]
+    }
+  ]
+}

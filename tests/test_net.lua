@@ -36,6 +36,11 @@ local o = sent()
 eq(o.url, 'https://x.org/opds/', 'url passed')
 eq(o.headers['Authorization'], 'Basic B64(u:p)', 'basic auth header')
 check(o.headers['Accept']:find('atom', 1, true) ~= nil, 'opds accept header')
+check(o.headers['Accept']:find('application/opds+json', 1, true) ~= nil, 'opds2 json accept header')
+check(
+  o.headers['Accept']:find('application/opds-publication+json', 1, true) ~= nil,
+  'opds2 publication accept'
+)
 check(o.timeout_ms and o.timeout_ms > 0, 'timeout set')
 
 local ctx2, sent2 = host({ status = 200, body = 'x' })

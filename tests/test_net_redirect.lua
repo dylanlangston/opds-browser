@@ -32,6 +32,11 @@ local ctx10, seen10 = multi({
 })
 eq(fetch(ctx10, 'https://x.org/a'), 'real', 'a redirect is followed')
 eq(seen10[2].url, 'https://x.org/b', 'a relative location resolves')
+local final_url
+Net.get(ctx10, 'https://x.org/a', {}, function(_, _, _, _, _, url)
+  final_url = url
+end)
+eq(final_url, 'https://x.org/b', 'the effective URL after redirects is exposed')
 
 local ctx11, seen11 = multi({
   ['https://x.org/a'] = { status = 301, headers = { Location = 'https://y.org/b' } },

@@ -66,7 +66,12 @@ Search.page = function(delta)
     return
   end
   local page = (feed.page or 1) + delta
-  local entries = PAGES.page(S.ctx.files, feed, page, CATALOG.PER_PAGE)
+  local entries
+  if feed.json_pages then
+    entries = feed.json_pages[page]
+  else
+    entries = PAGES.page(S.ctx.files, feed, page, CATALOG.PER_PAGE)
+  end
   if not entries then
     return
   end

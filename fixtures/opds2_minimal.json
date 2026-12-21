@@ -1,0 +1,27 @@
+{
+  "metadata": {
+    "title": "Minimal OPDS 2"
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "https://min.example/opds"
+    }
+  ],
+  "publications": [
+    {
+      "metadata": {
+        "title": "Plain Book",
+        "author": { "name": "Solo Writer" }
+      },
+      "links": [
+        {
+          "rel": "acquisition",
+          "href": "https://min.example/book.epub",
+          "type": "application/epub+zip"
+        }
+      ],
+      "images": []
+    }
+  ]
+}
