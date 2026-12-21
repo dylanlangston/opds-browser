@@ -151,9 +151,10 @@ and must not be edited by hand.
 
 Maintainers run the **release** workflow from the Actions tab. It runs the
 quality gates, packs the app and publishes a GitHub release. Versions are
-date-based semver: `YEAR.MONTH.DDHHMM` in UTC, printed by `make version` and
-stamped into the package manifest. Leave the version input empty to use now, or
-pass an explicit semver to re-cut a version.
+date-based semver: `YEAR.MONTH.DDHHMM` in UTC, printed by `make version`,
+stamped into the package manifest and synced into `inkapp.json` for the Touch
+Licorice app listing. Leave the version input empty to use now, or pass an
+explicit semver to re-cut a version.
 
 ## Working with an AI assistant
 

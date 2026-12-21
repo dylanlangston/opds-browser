@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -182,6 +185,18 @@ class AppListing(unittest.TestCase):
         self.assertTrue(app['package'].endswith('/opdsbrowser.xtapp'))
         for path in [app['icon'], *app['screenshots']]:
             self.assertTrue((ROOT / path).is_file(), path)
+
+    def test_version_script_updates_inkapp_listing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = Path(tmp) / 'inkapp.json'
+            listing.write_text((ROOT / 'inkapp.json').read_text())
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'tools' / 'version.py'),
+                 '--version', '2026.12.310000', '--inkapp', str(listing)],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(listing.read_text())
+            self.assertEqual(data['apps'][0]['version'], '2026.12.310000')
 
 
 if __name__ == '__main__':

@@ -31,6 +31,7 @@ def main():
     ap.add_argument('--date', help='UTC moment, e.g. 2026-12-19 or 2026-12-19T13:45')
     ap.add_argument('--version', help='use this semver verbatim')
     ap.add_argument('--stamp', nargs=2, metavar=('MANIFEST', 'OUT'), help='write MANIFEST to OUT with the version')
+    ap.add_argument('--inkapp', metavar='FILE', help='update the version of each app in an inkapp.json listing')
     args = ap.parse_args()
     if args.version:
         value = args.version
@@ -46,6 +47,12 @@ def main():
         manifest['version'] = value
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(json.dumps(manifest, indent=2) + '\n')
+    if args.inkapp:
+        dst = Path(args.inkapp)
+        data = json.loads(dst.read_text())
+        for app in data.get('apps', []):
+            app['version'] = value
+        dst.write_text(json.dumps(data, indent=2) + '\n')
     print(value)
 
 

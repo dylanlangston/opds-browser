@@ -49,8 +49,8 @@ OPDS catalogs, with basic auth, relative links and pagination.
 
 Versions are date-based, `YEAR.MONTH.DDHHMM` in UTC (for example
 `2026.12.191927`). Releases are cut by running the **release** workflow
-manually; it runs the quality gates, packs the app and publishes the GitHub
-release.
+manually; it runs the quality gates, packs the app, syncs the version into
+`inkapp.json` for the Touch Licorice listing and publishes the GitHub release.
 
 ## Development
 
