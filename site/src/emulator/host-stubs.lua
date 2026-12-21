@@ -198,6 +198,16 @@ ctx.base64 = {
   end,
 }
 
+ctx.json = {
+  null = {},
+  decode = function(self, text)
+    if type(text) ~= 'string' then
+      error("bad argument #2 to 'decode' (string expected, got " .. type(text) .. ')', 2)
+    end
+    return py_json_decode(text, self.null)
+  end,
+}
+
 ctx.input = {
   text = function(self, opts, fn)
     opts = opts or {}

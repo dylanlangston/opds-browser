@@ -398,6 +398,50 @@ export class OpdsLuaEmulator {
       return 1;
     });
 
+    const pushJson = (state: any, value: unknown, depth = 0): void => {
+      if (depth > 64) {
+        throw new Error('too deep');
+      }
+      if (value === null) {
+        lua.lua_pushvalue(state, 2);
+      } else if (typeof value === 'string') {
+        pushString(state, value);
+      } else if (typeof value === 'number') {
+        lua.lua_pushnumber(state, value);
+      } else if (typeof value === 'boolean') {
+        lua.lua_pushboolean(state, value);
+      } else if (Array.isArray(value)) {
+        lua.lua_createtable(state, value.length, 0);
+        for (let i = 0; i < value.length; i += 1) {
+          pushJson(state, value[i], depth + 1);
+          lua.lua_rawseti(state, -2, i + 1);
+        }
+      } else if (value && typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        const keys = Object.keys(record);
+        lua.lua_createtable(state, 0, keys.length);
+        for (const key of keys) {
+          pushString(state, key);
+          pushJson(state, record[key], depth + 1);
+          lua.lua_rawset(state, -3);
+        }
+      } else {
+        lua.lua_pushnil(state);
+      }
+    };
+
+    bind('py_json_decode', (state) => {
+      try {
+        const value: unknown = JSON.parse(argText(state, 1));
+        pushJson(state, value);
+        return 1;
+      } catch {
+        lua.lua_pushnil(state);
+        pushString(state, 'invalid_argument');
+        return 2;
+      }
+    });
+
     bind('py_after', (state) => {
       const ms = Math.max(0, argNum(state, 1, 0));
       const callback = makeRef(state, 2);

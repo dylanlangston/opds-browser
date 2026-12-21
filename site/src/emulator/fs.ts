@@ -179,6 +179,10 @@ export class VirtualFs {
           's.1.url=https://www.gutenberg.org/ebooks.opds/',
           's.1.user=',
           's.1.pass=',
+          's.2.name=Open Library',
+          's.2.url=https://openlibrary.org/opds/',
+          's.2.user=',
+          's.2.pass=',
           '',
         ].join('\n')
       );

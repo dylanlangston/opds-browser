@@ -64,6 +64,18 @@ class OpenGraph(unittest.TestCase):
         prepare = (SITE / 'scripts' / 'prepare-app.mjs').read_text()
         self.assertIn("copyAsset(join(siteRoot, 'og-banner.png'), join(publicRoot, 'og-banner.png'))", prepare)
 
+    def test_seeds_open_library_source(self):
+        fs = (SITE / 'src' / 'emulator' / 'fs.ts').read_text()
+        self.assertIn("'s.2.name=Open Library'", fs)
+        self.assertIn("'s.2.url=https://openlibrary.org/opds/'", fs)
+        self.assertIn('ctx.json', (SITE / 'src' / 'emulator' / 'host-stubs.lua').read_text())
+        self.assertIn('py_json_decode', (SITE / 'src' / 'emulator' / 'emulator.ts').read_text())
+
+    def test_demo_mentions_open_library(self):
+        html = (SITE / 'index.html').read_text()
+        self.assertIn('Open Library', html)
+        self.assertIn('OPDS 2.0', html)
+
 
 if __name__ == '__main__':
     unittest.main()

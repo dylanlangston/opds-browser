@@ -31,11 +31,17 @@ npm run preview  # preview the production build
 
 ## Behaviour notes
 
-- **Real sources:** added catalogs are fetched directly from the browser. The
+- **Real sources:** seeded catalogs are Project Gutenberg (OPDS 1.2) and Open
+  Library (OPDS 2.0); added catalogs are fetched directly from the browser. The
   remote server must allow CORS (`Access-Control-Allow-Origin`) for OPDS feeds;
-  Project Gutenberg's OPDS endpoints do. Servers that block cross-origin reads
-  show the app's normal "Could not reach the server" error. Cover images on
-  servers without CORS are loaded as cross-origin `<img>` elements for display.
+  Project Gutenberg and Open Library's OPDS endpoints do. Servers that block
+  cross-origin reads show the app's normal "Could not reach the server" error.
+  Cover images on servers without CORS are loaded as cross-origin `<img>`
+  elements for display.
+- **JSON decoding:** the emulator exposes a browser-backed `ctx.json` shim
+  (`JSON.parse` + Lua table conversion) so OPDS 2.0 feeds decode without the
+  Lua fallback's overhead; the app still keeps its fallback for hosts without
+  the native API.
 - **Persistence:** the app's `ctx.storage` (`settings.txt`, including source
   addresses and XOR-obfuscated credentials) is mirrored to
   `localStorage['opds-browser-storage-v1']`. `Reset app` keeps saved
