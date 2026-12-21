@@ -240,7 +240,7 @@ ctx.device = {
     return { percent = 82, charging = false }
   end,
   display = function(self)
-    return { dark = false }
+    return { dark = py_system_dark() }
   end,
 }
 

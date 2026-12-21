@@ -112,14 +112,27 @@ export class OpdsLuaEmulator {
   private errorReported = false;
   private activeRequests = 0;
   private downloadTimer: number | null = null;
+  private systemDark = false;
   private readonly pendingDownloads = new Map<string, { prefix: string; name: string; generation: number }>();
 
   constructor(
     canvas: HTMLCanvasElement,
-    private readonly callbacks: EmulatorCallbacks
+    private readonly callbacks: EmulatorCallbacks,
+    initialSystemDark = false
   ) {
     this.images = new ImageStore(() => this.invalidate());
     this.renderer = new EinkRenderer(canvas, this.images);
+    this.systemDark = initialSystemDark;
+    this.renderer.setSystemDark(this.systemDark);
+  }
+
+  setSystemDark(dark: boolean): void {
+    if (this.systemDark === dark) {
+      return;
+    }
+    this.systemDark = dark;
+    this.renderer.setSystemDark(dark);
+    this.invalidate();
   }
 
   async start(): Promise<void> {
@@ -382,6 +395,10 @@ export class OpdsLuaEmulator {
     });
     bind('py_millis', (state) => {
       lua.lua_pushnumber(state, Math.floor(performance.now()));
+      return 1;
+    });
+    bind('py_system_dark', (state) => {
+      lua.lua_pushboolean(state, this.systemDark);
       return 1;
     });
     bind('py_invalidate', () => {

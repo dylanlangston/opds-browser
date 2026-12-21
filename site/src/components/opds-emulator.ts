@@ -1,4 +1,5 @@
 import { OpdsLuaEmulator } from '../emulator/emulator';
+import { isDarkTheme, subscribeTheme } from '../theme';
 
 const WIDTH = 480;
 const HEIGHT = 800;
@@ -74,6 +75,7 @@ export class OpdsEmulatorElement extends HTMLElement {
   private downloadLinks!: HTMLElement;
   private downloadUrls: string[] = [];
   private press: { id: number; x: number; y: number; longTimer: number; longFired: boolean } | null = null;
+  private unsubscribeTheme: (() => void) | null = null;
   private disposed = false;
 
   connectedCallback(): void {
@@ -95,17 +97,26 @@ export class OpdsEmulatorElement extends HTMLElement {
     this.downloadsEl = this.querySelector('[data-role="downloads"]') as HTMLElement;
     this.downloadLinks = this.querySelector('[data-role="download-links"]') as HTMLElement;
     this.bindControls();
-    this.emulator = new OpdsLuaEmulator(this.canvas, {
-      onPrompt: (title, initial) => this.openPrompt(title, initial),
-      onConfirm: (title, message) => this.openConfirm(title, message),
-      onRuntimeError: (message) => this.showError(message),
-      onDownload: (name, bytes) => this.offerDownload(name, bytes),
+    this.emulator = new OpdsLuaEmulator(
+      this.canvas,
+      {
+        onPrompt: (title, initial) => this.openPrompt(title, initial),
+        onConfirm: (title, message) => this.openConfirm(title, message),
+        onRuntimeError: (message) => this.showError(message),
+        onDownload: (name, bytes) => this.offerDownload(name, bytes),
+      },
+      isDarkTheme()
+    );
+    this.unsubscribeTheme = subscribeTheme((dark) => {
+      this.emulator?.setSystemDark(dark);
     });
     void this.boot();
   }
 
   disconnectedCallback(): void {
     this.disposed = true;
+    this.unsubscribeTheme?.();
+    this.unsubscribeTheme = null;
     this.cancelDialog();
     this.clearPress();
     this.clearDownloadLinks();

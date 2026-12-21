@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="auto">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -37,8 +37,18 @@
       name="twitter:image:alt"
       content="OPDS Browser banner: Your whole library, on e-ink, with a library shelf on a reader."
     />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/png" href="./icon.png" />
+    <script>
+      try {
+        const theme = localStorage.getItem('opds-site-theme');
+        if (theme === 'auto' || theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch {}
+    </script>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body class="ink-page site-body">
@@ -48,19 +58,24 @@
         <img src="./icon.png" width="28" height="28" alt="" />
         <span>OPDS Browser</span>
       </a>
-      <nav class="topnav" aria-label="Main">
-        <a href="#demo">Live demo</a>
-        <a href="#features">Features</a>
-        <a href="#gallery">Screens</a>
-        <a href="#install">Install</a>
-        <a
-          class="topnav__github"
-          href="https://github.com/dylanlangston/opds-browser"
-          target="_blank"
-          rel="noopener noreferrer"
-          >GitHub ↗</a
-        >
-      </nav>
+      <div class="topbar-actions">
+        <nav class="topnav" aria-label="Main">
+          <a href="#demo">Live demo</a>
+          <a href="#features">Features</a>
+          <a href="#gallery">Screens</a>
+          <a href="#install">Install</a>
+          <a
+            class="topnav__github"
+            href="https://github.com/dylanlangston/opds-browser"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub ↗</a
+          >
+        </nav>
+        <e-button variant="secondary" class="theme-toggle" data-role="theme-toggle">
+          <span data-role="theme-label">Theme: Automatic</span>
+        </e-button>
+      </div>
     </header>
 
     <main id="top">
@@ -99,10 +114,12 @@
           <p class="demo-note">
             <strong>Try it:</strong> tap <strong>Project Gutenberg</strong> or
             <strong>Open Library</strong> (OPDS 2.0), open a shelf or category, then tap a book.
-            Add your own catalog in <strong>Settings</strong> — your sources and logins stay in
-            this browser. Downloads are passed to your browser’s download prompt. Catalogs are
-            fetched directly from your browser, so a few servers may refuse; Project Gutenberg and
-            Open Library work here.
+            Open Library entries that are borrow-only or web-only are marked
+            <strong>No downloadable file</strong> and still open to their details with Download
+            disabled. Add your own catalog in
+            <strong>Settings</strong> — your sources and logins stay in this browser. Downloads are
+            passed to your browser’s download prompt. Catalogs are fetched directly from your
+            browser, so a few servers may refuse; Project Gutenberg and Open Library work here.
           </p>
         </div>
       </section>

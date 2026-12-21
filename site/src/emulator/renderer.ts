@@ -41,10 +41,11 @@ export class EinkRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly measureContext: CanvasRenderingContext2D;
   private readonly measureCache = new Map<string, number>();
-  private readonly patternTiles = new Map<number, CanvasPattern | null>();
+  private readonly patternTiles = new Map<string, CanvasPattern | null>();
   private readonly images: ImageStore;
-  private readonly paper = '#ffffff';
-  private readonly inkColor = '#000000';
+  private dark = false;
+  private paper = '#ffffff';
+  private inkColor = '#000000';
 
   constructor(canvas: HTMLCanvasElement, images: ImageStore) {
     this.canvas = canvas;
@@ -66,6 +67,16 @@ export class EinkRenderer {
 
   private font(px: number): string {
     return `${Math.max(1, Math.round(px))}px ${FONT_FAMILY}`;
+  }
+
+  setSystemDark(dark: boolean): void {
+    if (this.dark === dark) {
+      return;
+    }
+    this.dark = dark;
+    this.paper = dark ? '#000000' : '#ffffff';
+    this.inkColor = dark ? '#ffffff' : '#000000';
+    this.patternTiles.clear();
   }
 
   private color(color: number | null): string {
@@ -92,6 +103,7 @@ export class EinkRenderer {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
+    ctx.filter = 'none';
     ctx.fillStyle = this.paper;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     ctx.textBaseline = 'top';
@@ -196,9 +208,11 @@ export class EinkRenderer {
     }
   }
 
-  private patternFor(density: number): CanvasPattern | null {
-    if (this.patternTiles.has(density)) {
-      return this.patternTiles.get(density) ?? null;
+  private patternFor(density: number, color: number | null): CanvasPattern | null {
+    const fill = this.color(color);
+    const key = `${density}|${fill}`;
+    if (this.patternTiles.has(key)) {
+      return this.patternTiles.get(key) ?? null;
     }
     const tile = document.createElement('canvas');
     tile.width = 4;
@@ -206,7 +220,7 @@ export class EinkRenderer {
     const tileCtx = tile.getContext('2d');
     let pattern: CanvasPattern | null = null;
     if (tileCtx) {
-      tileCtx.fillStyle = this.inkColor;
+      tileCtx.fillStyle = fill;
       for (let y = 0; y < 4; y += 1) {
         for (let x = 0; x < 4; x += 1) {
           if (Math.floor((BAYER[y][x] * 100) / 16) < density) {
@@ -216,16 +230,16 @@ export class EinkRenderer {
       }
       pattern = this.ctx.createPattern(tile, 'repeat');
     }
-    this.patternTiles.set(density, pattern);
+    this.patternTiles.set(key, pattern);
     return pattern;
   }
 
-  pattern(x: number, y: number, w: number, h: number, density: number, _color: number | null): void {
+  pattern(x: number, y: number, w: number, h: number, density: number, color: number | null): void {
     if (w <= 0 || h <= 0) {
       return;
     }
     const ctx = this.ctx;
-    const pattern = this.patternFor(density);
+    const pattern = this.patternFor(density, color);
     if (!pattern) {
       return;
     }
@@ -233,7 +247,7 @@ export class EinkRenderer {
     ctx.fillRect(x, y, w, h);
   }
 
-  image(key: string, x: number, y: number, w: number, h: number, _invert: boolean): void {
+  image(key: string, x: number, y: number, w: number, h: number, invert: boolean): void {
     const image = this.images.get(key);
     if (!image) {
       return;
@@ -243,6 +257,15 @@ export class EinkRenderer {
     if (width <= 0 || height <= 0) {
       return;
     }
-    this.ctx.drawImage(image, x, y, width, height);
+    const ctx = this.ctx;
+    const shouldInvert = invert !== this.dark;
+    if (shouldInvert) {
+      ctx.save();
+      ctx.filter = 'invert(1)';
+    }
+    ctx.drawImage(image, x, y, width, height);
+    if (shouldInvert) {
+      ctx.restore();
+    }
   }
 }

@@ -46,6 +46,19 @@ npm run preview  # preview the production build
   header from `fetch()` so the browser sends its CORS-safelisted default;
   Open Library allows only `Content-Type` and `Authorization` in
   `Access-Control-Allow-Headers`.
+- **Open Library:** its OPDS 2.0 search results are often borrow-only or
+  web-only, without a direct acquisition link; those rows are marked as having
+  no downloadable file. Opening one still shows its cover, metadata and
+  description (loading the work JSON when the feed has no description), with
+  the Download button disabled.
+- **Color preferences:** the page has a light/dark/auto theme toggle in the
+  top bar (`src/theme.ts`, persisted in `localStorage`). Auto follows
+  `prefers-color-scheme`; an explicit choice overrides it for the whole page.
+  The effective theme drives the emulator's `ctx.device:display().dark` (and
+  reacts to live changes), so the app's own Settings → Theme still overrides
+  it independently. The canvas renderer models host dark mode:
+  foreground/background swap, inverted images unless `invert` is requested,
+  and pattern/dither colors follow the requested ink/paper color.
 - **Persistence:** the app's `ctx.storage` (`settings.txt`, including source
   addresses and XOR-obfuscated credentials) is mirrored to
   `localStorage['opds-browser-storage-v1']`. `Reset app` keeps saved
