@@ -52,6 +52,14 @@ H.invalidate = function()
   end
 end
 
+H.collect = function()
+  local ctx = S.ctx
+  local gc = ctx and ctx.gc
+  if gc and type(gc.collect) == 'function' then
+    pcall(gc.collect, gc)
+  end
+end
+
 H.NOTE_MS = 3000
 
 H.show_note = function()

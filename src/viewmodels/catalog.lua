@@ -99,6 +99,7 @@ Catalog.fetch = function(url, on_done, slot_name)
       if on_done then
         on_done(feed, base)
       end
+      H.collect()
       COVERS.queue(feed.entries)
       H.invalidate()
       return
@@ -117,6 +118,7 @@ Catalog.fetch = function(url, on_done, slot_name)
       return ok and tonumber(ms) or nil
     end
     local step
+    local scans = 0
     step = function()
       if gen ~= S.feed_gen then
         return
@@ -131,6 +133,11 @@ Catalog.fetch = function(url, on_done, slot_name)
           S.err = 'bad_feed'
           H.invalidate()
           return
+        end
+        scans = scans + 1
+        if scans >= 8 then
+          scans = 0
+          H.collect()
         end
         watch('feed')
         if state ~= 'more' then
@@ -155,6 +162,7 @@ Catalog.fetch = function(url, on_done, slot_name)
       if on_done then
         on_done(feed, base)
       end
+      H.collect()
       COVERS.queue(feed.entries)
       H.invalidate()
     end
@@ -210,6 +218,7 @@ Catalog.page = function(delta)
   feed.entries = entries
   feed.page_next = feed.pages[page + 1] and page + 1 or nil
   feed.page_prev = page > 1 and page - 1 or nil
+  H.collect()
   COVERS.queue(entries)
   ANIM.begin('page')
   H.invalidate()

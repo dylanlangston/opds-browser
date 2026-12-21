@@ -72,6 +72,7 @@ function on_load(ctx)
   S.stack = {}
   S.screen = 'home'
   LOG.info('app', 'started with ' .. #S.sources .. ' source(s)')
+  H.collect()
 end
 
 local draw = function(ctx, g)

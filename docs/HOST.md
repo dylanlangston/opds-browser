@@ -12,6 +12,13 @@ unverified.
 - **The app heap is about 1 MB.** A quoted datapoint from the firmware notes of
   [touch-licorice-apps](https://github.com/omer-faruq-xteink/touch-licorice-apps/blob/main/docs/firmware-notes.md):
   "Articles of 20 000 characters lay out fine within the 1 MB heap."
+- The app calls `ctx.gc:collect()` at startup, after large feed scans and
+  page turns, and when cover tasks finish. Feature-detected; hosts without
+  `ctx.gc` keep relying on the Lua collector. This keeps parse and image
+  decode garbage from peaking on the real device's tighter free heap: on the
+  emulated 26121904 firmware with a 180-book Calibre-Web feed and WebP cover
+  decoding, `ctx.gc:count()` peaked around 2.5 MB before explicit collection
+  and stayed near 1.15 MB after it.
 - **Storage** (`ctx.storage` / `ctx.files`, the SD sandbox) has a quota of
   `{max_bytes = 134217728, max_files = 512}` (same source).
 - **Package sections** ([x4pro-emu](https://github.com/dylanlangston/x4pro-em/blob/x4pro-net/docs/licorice-apps.md)):

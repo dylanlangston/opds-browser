@@ -80,6 +80,7 @@ Search.page = function(delta)
   feed.entries = entries
   feed.page_next = feed.pages[page + 1] and page + 1 or nil
   feed.page_prev = page > 1 and page - 1 or nil
+  H.collect()
   COVERS.queue(entries)
   H.invalidate()
 end

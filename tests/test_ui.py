@@ -2381,6 +2381,55 @@ class Browse(unittest.TestCase):
         host.draw()
         self.assertIn('2/3', host.texts(), 'single state=down key events also page lists')
 
+    def test_paging_collects_lua_garbage(self):
+        entries = ''.join(
+            f'<entry><title>Book {i}</title>'
+            '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+            f'href="https://books.example.com/{i}.epub"/></entry>'
+            for i in range(1, 16)
+        )
+        feed = f'<feed><title>Many Books</title>{entries}</feed>'.encode()
+        host, _ = boot(catalog({ROOT_URL: (200, feed, {})}))
+        host.L.execute("gc_calls = 0; ctx.gc = { collect = function(self) gc_calls = gc_calls + 1 end }")
+        host.key('down')
+        self.assertGreater(host.L.eval('gc_calls'), 0, 'a page turn collects Lua garbage')
+        host.L.execute('ctx.gc = nil')
+        host.key('up')
+        self.assertIn('Book 1', host.texts(), 'hosts without ctx.gc still page')
+
+    def test_large_feed_scan_collects_lua_garbage(self):
+        parts = ['<feed><title>Big</title>']
+        for i in range(1, 70):
+            parts.append('<entry><title>Book %d</title><content>%s</content>'
+                         '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                         'href="https://books.example.com/%d.epub"/></entry>' % (i, 'x' * 2500, i))
+        parts.append('</feed>')
+        big = ''.join(parts).encode()
+        self.assertGreater(len(big), 131072)
+        host, _ = boot(catalog({ROOT_URL: (200, big, {})}), enter=False)
+        host.L.execute("gc_calls = 0; ctx.gc = { collect = function(self) gc_calls = gc_calls + 1 end }")
+        tap_first_source(host)
+        self.assertIn('Book 1', host.texts())
+        self.assertGreater(host.L.eval('gc_calls'), 1, 'large feeds collect while scanning')
+
+    def test_cover_loads_collect_lua_garbage(self):
+        entries, routes = [], {}
+        for i in range(1, 16):
+            url = f'https://covers.example.com/{i}.jpg'
+            routes[url] = (200, jpeg(), {})
+            entries.append(
+                f'<entry><title>Covered {i}</title>'
+                '<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" '
+                f'href="{url}"/>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                f'href="https://books.example.com/{i}.epub"/></entry>')
+        routes[ROOT_URL] = (200, f'<feed><title>Many</title>{"".join(entries)}</feed>'.encode(), {})
+        host, _ = boot(catalog(routes))
+        host.L.execute("gc_calls = 0; ctx.gc = { collect = function(self) gc_calls = gc_calls + 1 end }")
+        host.key('down')
+        self.assertGreaterEqual(host.L.eval('gc_calls'), 8,
+                                'page turns and their completing cover tasks collect')
+
     def test_side_keys_scroll_book(self):
         summary = ' '.join(f'line{i}' for i in range(900))
         feed = (

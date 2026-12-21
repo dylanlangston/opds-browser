@@ -119,6 +119,7 @@ next_cover = function()
   while true do
     local item = table.remove(S.cover_queue, 1)
     if not item then
+      H.collect()
       return
     end
     if not S.covers[item.url] then
@@ -237,6 +238,7 @@ next_cover = function()
           end)
           finish(item, nil)
         end, {
+          on_done = H.collect,
           on_error = function(e)
             LOG.debug('cover', 'task error ' .. item.url .. ' ' .. tostring(e))
             pcall(function()
