@@ -29,6 +29,7 @@ export interface EmulatorCallbacks {
   onConfirm(title: string, message: string): Promise<boolean>;
   onRuntimeError(message: string): void;
   onDownload?(name: string, bytes: Uint8Array): void;
+  onDirectDownload?(url: string): void;
 }
 
 interface InputEvent {
@@ -113,6 +114,7 @@ export class OpdsLuaEmulator {
   private activeRequests = 0;
   private downloadTimer: number | null = null;
   private systemDark = false;
+  private skipNextFileOffer = false;
   private readonly pendingDownloads = new Map<string, { prefix: string; name: string; generation: number }>();
 
   constructor(
@@ -185,6 +187,7 @@ export class OpdsLuaEmulator {
       window.clearTimeout(this.downloadTimer);
       this.downloadTimer = null;
     }
+    this.skipNextFileOffer = false;
     this.pendingDownloads.clear();
   }
 
@@ -330,6 +333,10 @@ export class OpdsLuaEmulator {
     if (space !== 'files' || !prefix || !name || name.endsWith('.tmp')) {
       return;
     }
+    if (this.skipNextFileOffer) {
+      this.skipNextFileOffer = false;
+      return;
+    }
     this.pendingDownloads.set(`${prefix}/${name}`, {
       prefix,
       name,
@@ -367,6 +374,15 @@ export class OpdsLuaEmulator {
       if (bytes && bytes.length > 0) {
         this.callbacks.onDownload?.(item.name, bytes);
       }
+    }
+  }
+
+  private async canReachWithoutCors(url: string): Promise<boolean> {
+    try {
+      await fetch(url, { method: 'HEAD', mode: 'no-cors', redirect: 'follow' });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -618,9 +634,9 @@ export class OpdsLuaEmulator {
         }
       };
       void (async () => {
+        const accept = (headerValue(headers, 'accept') ?? '').toLowerCase();
+        const hasAuth = Boolean(headerValue(headers, 'authorization') ?? headerValue(headers, 'cookie'));
         try {
-          const accept = (headerValue(headers, 'accept') ?? '').toLowerCase();
-          const hasAuth = Boolean(headerValue(headers, 'authorization') ?? headerValue(headers, 'cookie'));
           if (hasSave && accept.startsWith('image/') && !accept.includes('*/*') && !hasAuth) {
             try {
               const size = await probeExternalImage(url);
@@ -692,6 +708,40 @@ export class OpdsLuaEmulator {
         } catch (error) {
           if (this.stale(state, generation)) {
             finishRequest();
+            return;
+          }
+          const range = headerValue(headers, 'range');
+          if (
+            method === 'GET' &&
+            !hasSave &&
+            !hasAuth &&
+            range &&
+            this.callbacks.onDirectDownload &&
+            (await this.canReachWithoutCors(url))
+          ) {
+            this.callbacks.onDirectDownload(url);
+            this.skipNextFileOffer = true;
+            const placeholder = Uint8Array.of(0x50, 0x4b, 0x03, 0x04);
+            const headersBlob = buildHeaderBlob({
+              'content-type': 'application/octet-stream',
+              'content-range': 'bytes 0-3/4',
+            });
+            const result = callRef(state, callback, [
+              null,
+              206,
+              placeholder,
+              headersBlob,
+              placeholder.length,
+              null,
+              null,
+            ]);
+            this.skipNextFileOffer = false;
+            unref(state, callback);
+            if (!result.ok) {
+              this.reportRuntimeError(result.error ?? 'direct download callback failed');
+            }
+            finishRequest();
+            this.invalidate();
             return;
           }
           const message = error instanceof Error ? error.message : 'network error';

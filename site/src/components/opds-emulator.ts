@@ -104,6 +104,7 @@ export class OpdsEmulatorElement extends HTMLElement {
         onConfirm: (title, message) => this.openConfirm(title, message),
         onRuntimeError: (message) => this.showError(message),
         onDownload: (name, bytes) => this.offerDownload(name, bytes),
+        onDirectDownload: (url) => this.offerDirectDownload(url),
       },
       isDarkTheme()
     );
@@ -221,6 +222,22 @@ export class OpdsEmulatorElement extends HTMLElement {
     document.body.appendChild(trigger);
     trigger.click();
     window.setTimeout(() => trigger.remove(), 1000);
+  }
+
+  private offerDirectDownload(url: string): void {
+    const item = document.createElement('a');
+    item.href = url;
+    item.target = '_blank';
+    item.rel = 'noopener noreferrer';
+    item.className = 'emu-download-link';
+    item.textContent = 'Direct download (browser)';
+    this.downloadLinks.appendChild(item);
+    this.downloadsEl.hidden = false;
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.src = url;
+    document.body.appendChild(frame);
+    window.setTimeout(() => frame.remove(), 60000);
   }
 
   private async reset(): Promise<void> {
