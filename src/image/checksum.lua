@@ -1,7 +1,8 @@
--- CRC32 and Adler32 for the PNG writer, using nibble lookup tables and bulk
--- unsigned accumulation so all intermediate values fit a 32-bit Lua integer.
--- The CRC tables are built on first use so codecs that never encode PNG do
--- not pay their heap cost.
+-- CRC32 and Adler32 for the PNG writer, using native ctx.hash:crc32 when
+-- available and nibble lookup tables otherwise with bulk unsigned
+-- accumulation so all intermediate values fit a 32-bit Lua integer. The CRC
+-- tables are built on first use so codecs that never encode PNG do not pay
+-- their heap cost.
 
 local Chars = dofile('src/image/chars.lua')
 local Checksum = {}
@@ -56,7 +57,34 @@ local build = function()
   built = true
 end
 
+local native_crc = function(a, b)
+  local host = ctx
+  local hash = type(host) == 'table' and host.hash
+  if type(hash) ~= 'table' or type(hash.crc32) ~= 'function' then
+    return nil
+  end
+  local ok, n = pcall(hash.crc32, hash, a .. b)
+  if not ok or type(n) ~= 'number' or n ~= n or n % 1 ~= 0 then
+    return nil
+  end
+  if n < -2147483648 or n >= 4294967296 then
+    return nil
+  end
+  local b0 = floor(n % 256)
+  local q = (n - b0) / 256
+  local b1 = floor(q % 256)
+  q = (q - b1) / 256
+  local b2 = floor(q % 256)
+  q = (q - b2) / 256
+  local b3 = floor(q % 256)
+  return CHAR[b3] .. CHAR[b2] .. CHAR[b1] .. CHAR[b0]
+end
+
 Checksum.crc = function(a, b)
+  local native = native_crc(a, b)
+  if native then
+    return native
+  end
   if not built then
     build()
   end

@@ -6,13 +6,21 @@ local Text = dofile('src/ui/text.lua')
 
 local Bookcover = {}
 
-local pack = function(hex)
+local pack = function(hex, host)
   hex = hex:gsub('%s+', '')
+  local api = type(host) == 'table' and host.hex
+  if type(api) == 'table' and type(api.decode) == 'function' then
+    local ok, decoded = pcall(api.decode, api, hex)
+    if ok and type(decoded) == 'string' and #decoded * 2 == #hex then
+      return decoded
+    end
+  end
   local out = hex:gsub('%x%x', function(pair)
     return string.char(tonumber(pair, 16))
   end)
   return out
 end
+Bookcover.pack = pack
 
 local image, image_key
 local failed = {}
@@ -41,7 +49,7 @@ local frame = function(rtl, dark)
     hex = rtl and FRAME.RTL or FRAME.LTR
   end
   local ok, decoded = pcall(function()
-    return S.ctx.image:decode(pack(hex))
+    return S.ctx.image:decode(pack(hex, S.ctx))
   end)
   image, image_key = ok and decoded or nil, key
   if not image then

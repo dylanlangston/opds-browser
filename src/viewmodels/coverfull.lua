@@ -13,7 +13,7 @@ local LOG = dofile('src/log.lua')
 
 local Coverfull = {}
 Coverfull.MAX_BYTES = 1048576
-Coverfull.MAX_NATIVE_BYTES = 262144
+Coverfull.MAX_NATIVE_BYTES = 280000
 Coverfull.MAX_PIXELS = 262144
 Coverfull.MAX_CACHE_BYTES = 245760
 

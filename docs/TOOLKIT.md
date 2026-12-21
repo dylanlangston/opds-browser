@@ -11,8 +11,10 @@ they move through bounded chunks, decode in slices and can be cancelled.
   (after `SLICE_STEPS` checkpoints or `SLICE_MS`), sleeps with `Async.sleep(ms)`
   and awaits callback APIs with `Async.await(function(resolve) ... return cancel end)`.
   `Async.cancel(task)` cancels cooperatively and runs the task's `on_cancel`.
-  Each slice calls `ctx.budget:extend()` and feeds `ctx.longtask`/`ctx.watchdog`.
-  The first slice runs eagerly, so short work completes in the caller's tick.
+  Each slice calls `ctx.budget:extend()` and feeds `ctx.longtask`/`ctx.watchdog`
+  when present (`longtask`/`watchdog` are absent on 26121904; see
+  [HOST.md](HOST.md)). The first slice runs eagerly, so short work completes in
+  the caller's tick.
 - **Colorless style.** Functions that wait (`Session.request`, `Session.login`,
   `Webcover.fetch`, codecs, `Stream` helpers) look ordinary: they take inputs
   and return values, suspending the current task internally via
@@ -44,8 +46,10 @@ they move through bounded chunks, decode in slices and can be cancelled.
   calls `emit(row, y)` top-to-bottom and checks `Async.checkpoint()` in its
   inner loops (and `opts.token` on rows/blocks).
 - The PNG encoder (`src/image/png.lua`) writes IHDR, then IDAT chunks from a
-  rolling buffer, and IEND; CRC32 uses nibble lookup tables and Adler32 uses
-  bulk integer sums so the checksums are exact on the 32-bit Lua number model.
+  rolling buffer, and IEND; CRC32 uses `ctx.hash:crc32` when present (with
+  signed/unsigned 32-bit normalization) and falls back to nibble lookup tables,
+  while Adler32 uses bulk integer sums so the checksums are exact on the 32-bit
+  Lua number model.
 - `max_pixels` caps output size and `opts.token.cancelled` stops the job with
   `nil, 'cancelled'`.
 

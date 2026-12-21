@@ -15,7 +15,7 @@ local Covers = {}
 
 local MAX_CACHED = 7
 local MAX_COVER_BYTES = 1048576
-local MAX_NATIVE_BYTES = 131072
+local MAX_NATIVE_BYTES = 280000
 local DECODE = { max_w = 270, max_h = 390 }
 local LUA_PIXELS = 20000
 local temp_counter = 0

@@ -51,3 +51,83 @@ local ltr = Bookcover.window({ x = 0, y = 0, width = size.width, height = size.h
 local rtl = Bookcover.window({ x = 0, y = 0, width = size.width, height = size.height }, true)
 eq(ltr.w, rtl.w, 'mirrored window width')
 eq(ltr.x + ltr.w, size.width - rtl.x, 'mirrored window x')
+
+local pack = Bookcover.pack
+check(type(pack) == 'function', 'book cover exposes hex pack helper')
+local clean = Frame.LTR:gsub('%s+', '')
+local expected = bytes(Frame.LTR)
+local calls, seen = 0, nil
+local native_hex = {
+  hex = {
+    decode = function(_, hex)
+      calls = calls + 1
+      seen = hex
+      return expected
+    end,
+  },
+}
+eq(pack(Frame.LTR, native_hex), expected, 'native hex decode returns frame bytes')
+eq(calls, 1, 'native hex decode is used once')
+eq(seen, clean, 'whitespace is stripped before native hex decode')
+eq(pack(Frame.LTR), expected, 'hex pack falls back without a host')
+eq(pack(Frame.LTR, {}), expected, 'hex pack falls back without a hex api')
+local bad_hosts = {
+  { hex = {
+    decode = function()
+      return nil
+    end,
+  } },
+  { hex = {
+    decode = function()
+      error('boom')
+    end,
+  } },
+  { hex = {
+    decode = function()
+      return 'short'
+    end,
+  } },
+  { hex = {
+    decode = function()
+      return ''
+    end,
+  } },
+}
+for i, host in ipairs(bad_hosts) do
+  eq(pack(Frame.LTR, host), expected, 'hex pack fallback case ' .. i)
+end
+
+local S = dofile('src/viewmodels/state.lua')
+local saved_ctx, saved_fonts = S.ctx, S.fonts
+local drawn
+calls, seen = 0, nil
+S.ctx = {
+  image = {
+    decode = function(_, data)
+      drawn = data
+      return { release = function() end }
+    end,
+  },
+  hex = native_hex.hex,
+  fonts = {
+    size = function()
+      return nil
+    end,
+  },
+}
+local font = {
+  line_height = 10,
+  measure = function(_, s)
+    return #s * 5
+  end,
+}
+S.fonts = { small = font, medium = font }
+local g = {
+  rect = function() end,
+  image = function() end,
+  text = function() end,
+}
+Bookcover.draw(g, {}, 0, 0, { width = 300, height = 398 }, 'T', 'Author', false)
+eq(drawn, expected, 'book frame decodes through the native hex api')
+check(calls >= 1, 'book frame used native hex decode')
+S.ctx, S.fonts = saved_ctx, saved_fonts
