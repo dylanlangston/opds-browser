@@ -50,6 +50,18 @@ a {
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -460,7 +472,7 @@ opds-emulator {
 .emu-side {
   position: absolute;
   top: 34%;
-  width: 14px;
+  width: 24px;
   height: 70px;
   padding: 0;
   border: 0;
@@ -479,19 +491,19 @@ opds-emulator {
 }
 
 .emu-side--up {
-  left: -12px;
+  left: -24px;
 }
 
 .emu-side--up::before {
-  left: 2px;
+  left: 14px;
 }
 
 .emu-side--down {
-  right: -12px;
+  right: -24px;
 }
 
 .emu-side--down::before {
-  right: 2px;
+  right: 14px;
 }
 
 .emu-side:hover::before,
@@ -522,7 +534,15 @@ opds-emulator {
   background: var(--ink-bg);
   touch-action: none;
   cursor: crosshair;
+}
+
+.emu-canvas:focus:not(:focus-visible) {
   outline: none;
+}
+
+.emu-canvas:focus-visible {
+  outline: 3px solid var(--ink-fg);
+  outline-offset: -4px;
 }
 
 .emu-chin {

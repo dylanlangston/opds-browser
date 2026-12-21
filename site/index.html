@@ -68,7 +68,8 @@
           href="https://github.com/dylanlangston/opds-browser"
           target="_blank"
           rel="noopener noreferrer"
-          >GitHub ↗</a
+          >GitHub <span aria-hidden="true">↗</span
+          ><span class="sr-only"> (opens in a new tab)</span></a
         >
       </nav>
     </header>
@@ -84,16 +85,19 @@
             covers and download books straight to your reader.
           </p>
           <div class="hero-actions">
-            <a class="ink-btn ink-btn--primary hero-cta" href="#demo">Try the live demo ↓</a>
+            <a class="ink-btn ink-btn--primary hero-cta" href="#demo"
+              >Try the live demo <span aria-hidden="true">↓</span></a
+            >
             <a
               class="ink-btn hero-cta"
               href="https://github.com/dylanlangston/opds-browser"
               target="_blank"
               rel="noopener noreferrer"
-              >View on GitHub ↗</a
+              >View on GitHub <span aria-hidden="true">↗</span
+              ><span class="sr-only"> (opens in a new tab)</span></a
             >
           </div>
-          <div class="hero-tags" aria-label="Highlights">
+          <div class="hero-tags" role="group" aria-label="Highlights">
             <e-tag>Calibre-Web</e-tag>
             <e-tag>Project Gutenberg</e-tag>
             <e-tag>Open Library</e-tag>
@@ -104,19 +108,20 @@
           </div>
         </div>
 
-        <div class="hero-demo" id="demo">
+        <section class="hero-demo" id="demo" aria-labelledby="demo-title" tabindex="-1">
+          <h2 class="sr-only" id="demo-title">Live demo</h2>
           <opds-emulator></opds-emulator>
           <p class="demo-note">
             <strong>Try it:</strong> pick a catalog, browse or search, then tap a book to see
             details or download it. Add your own catalog in <strong>Settings</strong> — your
             sources and logins stay in this browser.
           </p>
-        </div>
+        </section>
       </section>
 
       <section class="section" id="features" aria-labelledby="features-title">
         <div class="section-head">
-          <span class="section-num">01</span>
+          <span class="section-num" aria-hidden="true">01</span>
           <div>
             <h2 id="features-title">Everything you need to find your next book.</h2>
             <p>
@@ -203,7 +208,7 @@
 
       <section class="section" id="gallery" aria-labelledby="gallery-title">
         <div class="section-head">
-          <span class="section-num">02</span>
+          <span class="section-num" aria-hidden="true">02</span>
           <div>
             <h2 id="gallery-title">A reader you can live in.</h2>
             <p>The same app you just tried, captured on the Xteink X4 Pro’s e-ink screen.</p>
@@ -239,7 +244,7 @@
 
       <section class="section" id="install" aria-labelledby="install-title">
         <div class="section-head">
-          <span class="section-num">03</span>
+          <span class="section-num" aria-hidden="true">03</span>
           <div>
             <h2 id="install-title">Install it on your reader.</h2>
             <p>Copy the package to your card, install it from All Files, and add your first catalog.</p>
@@ -248,28 +253,28 @@
         <div class="install-grid">
           <ol class="install-steps">
             <li>
-              <span class="step-num">1</span>
+              <span class="step-num" aria-hidden="true">1</span>
               <div>
                 <h3>Download the app</h3>
                 <p>Get <code>opdsbrowser.xtapp</code> from GitHub Releases.</p>
               </div>
             </li>
             <li>
-              <span class="step-num">2</span>
+              <span class="step-num" aria-hidden="true">2</span>
               <div>
                 <h3>Copy it to the card</h3>
                 <p>Put the package in the root of your Xteink X4 Pro’s SD card.</p>
               </div>
             </li>
             <li>
-              <span class="step-num">3</span>
+              <span class="step-num" aria-hidden="true">3</span>
               <div>
                 <h3>Install from All Files</h3>
                 <p>Open <strong>All Files</strong> with the <strong>All</strong> filter, tap the package and choose <strong>Install</strong>.</p>
               </div>
             </li>
             <li>
-              <span class="step-num">4</span>
+              <span class="step-num" aria-hidden="true">4</span>
               <div>
                 <h3>Add a catalog</h3>
                 <p>Launch <strong>InkApp</strong> from the side drawer, open <strong>OPDS Browser</strong>, and add your first OPDS catalog in <strong>Settings</strong>.</p>
@@ -294,14 +299,16 @@
                 href="https://github.com/dylanlangston/opds-browser/releases"
                 target="_blank"
                 rel="noopener noreferrer"
-                >Download .xtapp ↗</a
+                >Download .xtapp <span aria-hidden="true">↗</span
+                ><span class="sr-only"> (opens in a new tab)</span></a
               >
               <a
                 class="ink-btn"
                 href="https://github.com/dylanlangston/opds-browser"
                 target="_blank"
                 rel="noopener noreferrer"
-                >Browse the source ↗</a
+                >Browse the source <span aria-hidden="true">↗</span
+                ><span class="sr-only"> (opens in a new tab)</span></a
               >
             </div>
           </e-card>
@@ -313,8 +320,8 @@
       <div class="footer-inner">
         <span>OPDS Browser · MIT License · <span data-year></span></span>
         <span class="footer-links">
-          <a href="https://github.com/dylanlangston/opds-browser" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://epaper-components.dev/" target="_blank" rel="noopener noreferrer">EPaper Components</a>
+          <a href="https://github.com/dylanlangston/opds-browser" target="_blank" rel="noopener noreferrer">GitHub<span class="sr-only"> (opens in a new tab)</span></a>
+          <a href="https://epaper-components.dev/" target="_blank" rel="noopener noreferrer">EPaper Components<span class="sr-only"> (opens in a new tab)</span></a>
         </span>
       </div>
     </footer>

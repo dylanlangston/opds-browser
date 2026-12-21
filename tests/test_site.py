@@ -130,5 +130,42 @@ class OpenGraph(unittest.TestCase):
         self.assertIn('@marcomattes/epaper-components/dropdown', main)
 
 
+class Accessibility(unittest.TestCase):
+    def setUp(self):
+        self.html = (SITE / 'index.html').read_text()
+        self.component = (SITE / 'src' / 'components' / 'opds-emulator.ts').read_text()
+        self.css = (SITE / 'src' / 'styles.css').read_text()
+
+    def test_skip_link_targets_focusable_demo(self):
+        self.assertIn('class="skip-link" href="#demo"', self.html)
+        self.assertIn(
+            'class="hero-demo" id="demo" aria-labelledby="demo-title" tabindex="-1"', self.html
+        )
+        self.assertIn('<h2 class="sr-only" id="demo-title">Live demo</h2>', self.html)
+
+    def test_emulator_canvas_has_interactive_semantics(self):
+        self.assertIn('tabindex="0"', self.component)
+        self.assertIn('role="application"', self.component)
+        self.assertIn('aria-label="OPDS Browser interactive emulator"', self.component)
+        self.assertIn("help.id = `emu-help-${uid}`", self.component)
+        self.assertIn("this.canvas.setAttribute('aria-describedby', help.id)", self.component)
+        self.assertIn('Interactive OPDS Browser emulator.', self.component)
+
+    def test_emulator_focus_and_dialog_keyboard_behavior(self):
+        self.assertIn('.sr-only {', self.css)
+        self.assertIn('.emu-canvas:focus-visible', self.css)
+        self.assertIn('.emu-canvas:focus:not(:focus-visible)', self.css)
+        self.assertIn('width: 24px;\n  height: 70px;', self.css)
+        self.assertIn('aria-modal="true"', self.component)
+        self.assertIn('this.trapDialogFocus(event)', self.component)
+        self.assertIn("this.focusControl('dialog-ok')", self.component)
+        self.assertIn('event.target instanceof HTMLInputElement', self.component)
+        self.assertIn('this.dialogReturnFocus', self.component)
+
+    def test_external_links_announce_new_tab(self):
+        self.assertGreater(self.html.count('target="_blank"'), 0)
+        self.assertEqual(self.html.count('target="_blank"'), self.html.count('(opens in a new tab)'))
+
+
 if __name__ == '__main__':
     unittest.main()
