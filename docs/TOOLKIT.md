@@ -36,9 +36,12 @@ they move through bounded chunks, decode in slices and can be cancelled.
   another source (used for WebP payloads).
 - **`src/image/codec.lua`** - sniffs the format and returns a streaming job
   `{ width, height, run = function(self, emit) ... end }` for every Lua codec:
-  JPEG (1/8-scale rows), GIF, BMP and WebP/VP8. `Codec.to_png` / `Codec.png_bytes`
-  pipe a source through a decoder into the streaming PNG encoder. PNG display
-  uses the host's native decoder (`ctx.image:decode`).
+  JPEG (1/8-scale rows), GIF, BMP and WebP/VP8. WebP parsing walks through a
+  `VP8X` canvas chunk to the embedded `VP8 ` or `VP8L` chunk, keeping the
+  canvas size and animation flag when present, and VP8X-wrapped `VP8 ` payloads
+  decode like plain WebP. `Codec.to_png` / `Codec.png_bytes` pipe a source
+  through a decoder into the streaming PNG encoder. PNG display uses the host's
+  native decoder (`ctx.image:decode`).
 
 ## Codec rules
 
