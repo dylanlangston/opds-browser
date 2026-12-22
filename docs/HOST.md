@@ -78,7 +78,9 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   runtime-image limits. A session can hold at most 8 runtime images (524288
   bytes total), so Covers keeps 7 row thumbnails on the feed, retains at most
   5 covers plus the book cover when a book opens, and releases the fullscreen
-  cover and old covers explicitly.
+  cover and old covers explicitly. On app leave it clears all cached covers,
+  releases the book-frame image and cancels pending summary and book-link
+  requests.
 - **Folder handles** have been verified for `exists`, `write`, `append`, `size`
   and `remove`; `read`/`list` are used only when present (redownload staging
   falls back to direct writes otherwise). Whether `ctx.files:list()` and

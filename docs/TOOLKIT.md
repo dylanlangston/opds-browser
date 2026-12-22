@@ -25,9 +25,9 @@ they move through bounded chunks, decode in slices and can be cancelled.
   callbacks, `table.sort` comparators).
 - **`src/stream.lua`** - chunked I/O over `ctx.files`: `Stream.reader` (pull
   chunks, seek, progress, cancellation), `Stream.writer` (buffered
-  `write`/`append`), `Stream.bytes` (bounded-window random-access byte source for
-  decoders), `Stream.copy` and `Stream.file_to_file`. Reads stay under the
-  host's 64 KB single-read cap.
+  `write`/`append`; oversized writes are split at the chunk size), `Stream.bytes`
+  (bounded-window random-access byte source for decoders), `Stream.copy` and
+  `Stream.file_to_file`. Reads stay under the host's 64 KB single-read cap.
 - **`src/async_seq.lua`** - F#-style combinators over pull producers:
   `map`, `filter`, `choose`, `take`, `takeWhile`, `chunkBytes`, `fold`, `iter`,
   `collect`, `to_writer` and `pipe`; consumers call `Async.checkpoint()`.
