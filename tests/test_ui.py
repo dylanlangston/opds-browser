@@ -26,6 +26,7 @@ COVER_URL = 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg'
 EPUB_URL = 'https://www.gutenberg.org/ebooks/11.epub'
 CALIBRE_URL = 'https://calibre.example.com/opds/'
 WOLNE_URL = 'https://wolnelektury.pl/opds/'
+IMAGE_ACCEPT = 'image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1'
 
 SEARCH_FEED = b'''<feed xmlns="http://www.w3.org/2005/Atom"><title>Search: alice</title>
 <entry><title>Alice in Wonderland</title><author><name>Lewis Carroll</name></author>
@@ -2685,6 +2686,92 @@ class Browse(unittest.TestCase):
         index = work / 'app' / 'cpack.idx'
         self.assertTrue(index.exists() and '759018_7 ' in index.read_text(), 'the cover is cached in the pack')
         self.assertTrue(list((work / 'app').glob('pack*.bin')), 'a pack file was written')
+
+    def test_cover_and_fullscreen_requests_prefer_native_image_formats(self):
+        feed = b'''<feed><title>Library</title>
+<entry><title>Accept Book</title>
+<link rel="http://opds-spec.org/image" type="image/jpeg" href="https://covers.example.com/accept.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/a.epub"/>
+</entry></feed>'''
+        seen = []
+
+        def cover(url, headers):
+            seen.append(dict(headers))
+            return 200, jpeg(), {}
+
+        routes = {
+            ROOT_URL: (200, feed, {}),
+            'https://covers.example.com/accept.jpg': cover,
+        }
+        host, _ = boot(catalog(routes))
+        self.assertIn('Accept Book', host.texts())
+        self.assertEqual(len(seen), 1, 'the feed cover is fetched')
+        host.tap_label('Accept Book')
+        book_cover = [c for c in host.calls() if c[0] == b'image'][-1]
+        host.tap(int(book_cover[2]) + int(book_cover[4][b'w']) // 2,
+                 int(book_cover[3]) + int(book_cover[4][b'h']) // 2)
+        for _ in range(10):
+            host.advance(50)
+            host.draw()
+        self.assertGreaterEqual(len(seen), 2, 'fullscreen cover load fetches the image')
+        for headers in seen:
+            accept = headers.get('Accept', '')
+            self.assertEqual(accept, IMAGE_ACCEPT)
+            self.assertNotIn('image/webp', accept, 'webp is not explicitly preferred')
+
+    def test_webcover_requests_prefer_native_image_formats(self):
+        uuid = '89918438-a875-42e1-bad3-e1e9c56226ad'
+        feed = ('<feed><title>CWA</title><entry><title>Session Book</title>'
+                f'<id>urn:uuid:{uuid}</id>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="image/jpeg" '
+                'href="https://calibre.example.com/opds/cover/7"/></entry></feed>').encode()
+        real = jpeg(64, 48)
+        seen = []
+
+        def cwa(url, headers, method='GET', payload=None):
+            seen.append((url, method, dict(headers)))
+            if url == 'https://calibre.example.com/login' and method == 'GET':
+                return 200, b'<input type="hidden" name="csrf_token" value="tok123">', {
+                    'set-cookie': 'session=anon; Path=/; HttpOnly'
+                }
+            if url == 'https://calibre.example.com/login' and method == 'POST':
+                return 302, b'', {'set-cookie': 'remember_token=r1; Path=/; HttpOnly'}
+            if url == 'https://calibre.example.com/cover/7/og':
+                if 'session=auth' in (headers.get('Cookie') or ''):
+                    return 200, real, {'content-type': 'image/jpeg'}
+                return 302, b'', {'Location': '/login'}
+            return 200, webp(lossless=True), {'content-type': 'image/webp'}
+
+        def library(url, headers, method='GET', payload=None):
+            return 200, feed, {'set-cookie': 'session=auth; Path=/; HttpOnly'}
+
+        routes = {
+            'https://calibre.example.com/opds/cover/7': cwa,
+            'https://calibre.example.com/login': cwa,
+            'https://calibre.example.com/cover/7/sm': cwa,
+            'https://calibre.example.com/cover/7/og': cwa,
+            CALIBRE_URL: library,
+        }
+        host, _ = boot(catalog(routes), settings=settings_text(CALIBRE_URL, 'u', 'p'))
+        self.assertIn('Session Book', host.texts())
+        self.assertEqual(kinds(host).count('image'), 1)
+        for url in ('https://calibre.example.com/opds/cover/7',
+                    'https://calibre.example.com/cover/7/sm',
+                    'https://calibre.example.com/cover/7/og'):
+            requests = [headers for u, _, headers in seen if u == url]
+            self.assertTrue(requests, f'{url} was requested')
+            for headers in requests:
+                accept = headers.get('Accept', '')
+                self.assertEqual(accept, IMAGE_ACCEPT)
+                self.assertNotIn('image/webp', accept, 'webp is not explicitly preferred')
+        for suffix in ('/sm', '/og'):
+            url = 'https://calibre.example.com/cover/7' + suffix
+            for u, _, headers in seen:
+                if u == url:
+                    self.assertIn('session=auth', headers.get('Cookie') or '',
+                                  'the web cover keeps its session cookie')
 
     def test_a_loaded_cover_is_not_fetched_again(self):
         log = []

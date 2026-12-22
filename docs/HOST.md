@@ -162,6 +162,13 @@ skip the Lua path entirely. High-resolution fullscreen covers load in the
 background over the low-resolution preview and are cached separately with an
 `f` suffix on the CWA cover key.
 
+Cover requests from the queue, fullscreen loader and Calibre-Web `/sm`/`/og`
+paths share `Image.ACCEPT`:
+`image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1`. Native-decoder
+formats are preferred and WebP is not listed explicitly; it remains accepted
+through the `*/*` fallback and Lua codec path. Explicitly advertising WebP can
+make servers return lossless VP8L WebP, which the VP8 path does not decode.
+
 ## Long work, budget and watchdog
 
 Verified in the emulated 26121904 firmware (API 2.43): `ctx.longtask` and

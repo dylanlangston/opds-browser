@@ -113,6 +113,7 @@ Webcover.fetch = function(cover_url)
   end
   local _, sm_err = Session.request(base .. '/cover/' .. id .. '/sm', {
     ['Cookie'] = cookie,
+    ['Accept'] = Image.ACCEPT,
   }, { to = 'files', name = sm_tmp, max_bytes = 524288, keep = true })
   if not sm_err and Stream.bytes(S.ctx, sm_tmp):size() > 0 then
     local ok, bmp = pcall(decode_bmp, Stream.bytes(S.ctx, sm_tmp), Webcover.SM_PIXELS)
@@ -133,6 +134,7 @@ Webcover.fetch = function(cover_url)
   end
   local _, err = Session.request(base .. '/cover/' .. id .. '/og', {
     ['Cookie'] = cookie,
+    ['Accept'] = Image.ACCEPT,
   }, { to = 'files', name = tmp, max_bytes = Webcover.MAX_BYTES, keep = true })
   if err then
     LOG.warn('webcover', 'download failed #' .. id .. ' ' .. tostring(err))
