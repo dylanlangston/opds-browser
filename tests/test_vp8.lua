@@ -57,3 +57,47 @@ local vp8x = 'RIFF'
 local parsed, perr2 = WebP.parse(vp8x)
 check(parsed and parsed.variant == 'vp8x', 'VP8X container parses')
 eq(parsed.animated, true, 'VP8X animation flag is bit 1')
+
+local le32 = function(n)
+  return string.char(
+    n % 256,
+    math.floor(n / 256) % 256,
+    math.floor(n / 65536) % 256,
+    math.floor(n / 16777216) % 256
+  )
+end
+local chunk = function(tag, body)
+  return tag .. le32(#body) .. body .. (#body % 2 == 1 and '\0' or '')
+end
+local wrap_riff = function(body)
+  return 'RIFF' .. le32(4 + #body) .. 'WEBP' .. body
+end
+local base = assert(WebP.parse(webp_raw))
+local vp8_payload = webp_raw:sub(base.start, base.start + base.size - 1)
+local vp8x_body = string.char(2, 0, 0, 0, 63, 0, 0, 63, 0, 0)
+local wrapped = wrap_riff(chunk('VP8X', vp8x_body) .. chunk('VP8 ', vp8_payload))
+local inner = assert(WebP.parse(wrapped))
+eq(inner.variant, 'vp8', 'VP8X unwraps to VP8')
+eq(inner.width, 64, 'VP8X canvas width kept')
+eq(inner.height, 64, 'VP8X canvas height kept')
+eq(inner.animated, true, 'VP8X animation flag kept on inner VP8')
+local vjob = assert(VP8.open(wrapped))
+eq(vjob.width, 64, 'VP8X wrapped VP8 opens')
+local wrapped_img = assert(VP8.decode(wrapped))
+eq(wrapped_img.width, 64, 'VP8X wrapped VP8 width')
+eq(wrapped_img.height, 64, 'VP8X wrapped VP8 height')
+eq(wrapped_img.pixels, read('vp8_64.raw'), 'VP8X wrapped VP8 matches the reference')
+local Codec = dofile('src/image/codec.lua')
+local cjob = assert(Codec.open(wrapped))
+eq(cjob.format, 'webp', 'VP8X wrapped VP8 opens through Codec')
+local rows = {}
+local ok, run_err = cjob:run(function(row, y)
+  rows[y + 1] = row
+end)
+check(ok, 'VP8X wrapped VP8 runs through Codec: ' .. tostring(run_err))
+eq(table.concat(rows), wrapped_img.pixels, 'VP8X wrapped VP8 Codec rows match')
+local inner_l = assert(WebP.parse(wrap_riff(chunk('VP8X', vp8x_body) .. chunk('VP8L', 'data'))))
+eq(inner_l.variant, 'vp8l', 'VP8X unwraps to VP8L')
+eq(inner_l.width, 64, 'VP8X canvas width kept for VP8L')
+eq(inner_l.height, 64, 'VP8X canvas height kept for VP8L')
+eq(inner_l.animated, true, 'VP8X animation flag kept on inner VP8L')

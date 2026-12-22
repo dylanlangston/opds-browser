@@ -292,12 +292,25 @@ local v = clean(riff(chunk('JUNK', 'abc') .. chunk('VP8 ', 'frame')))
 assert(v and v.variant == 'vp8' and v.size == 5, 'vp8 after junk')
 local x = clean(riff(chunk('VP8X', '\\000\\000\\000\\000\\009\\000\\000\\009\\000\\000')))
 assert(x and x.variant == 'vp8x' and x.width == 10 and x.height == 10, 'vp8x size')
+local w = clean(riff(chunk('VP8X', '\\002\\000\\000\\000\\009\\000\\000\\009\\000\\000') .. chunk('VP8 ', 'frame')))
+assert(w and w.variant == 'vp8' and w.width == 10 and w.height == 10, 'vp8 after vp8x')
+assert(w.animated == true, 'vp8x animation flag carried to vp8')
+local wl = clean(riff(chunk('VP8X', '\\000\\000\\000\\000\\009\\000\\000\\009\\000\\000') .. chunk('VP8L', 'data')))
+assert(wl and wl.variant == 'vp8l' and wl.width == 10 and wl.height == 10, 'vp8l after vp8x')
+assert(wl.animated == false, 'vp8x still flag carried to vp8l')
 local f = assert(io.open('fixtures/vp8_64.webp', 'rb'))
 local real = f:read('a')
 f:close()
 for n = 0, #real do
   clean(real:sub(1, n))
 end
+local payload_at = assert(real:find('VP8 ', 1, true)) + 8
+local wrapped_real = riff(chunk('VP8X', '\\000\\000\\000\\000\\063\\000\\000\\063\\000\\000') .. chunk('VP8 ', real:sub(payload_at)))
+for n = 0, #wrapped_real do
+  clean(wrapped_real:sub(1, n))
+end
+local wr = clean(wrapped_real)
+assert(wr and wr.variant == 'vp8' and wr.width == 64 and wr.height == 64, 'wrapped fixture parses')
 '''
         status, out, err = run_lua_inline(code)
         self.assertEqual(status, 0, err or out)
