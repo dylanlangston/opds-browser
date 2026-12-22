@@ -2912,6 +2912,13 @@ class Browse(unittest.TestCase):
         self.assertNotIn('lazy_img_gif', host.requires)
         self.assertNotIn('lazy_img_svg', host.requires)
 
+        jpg_url = 'https://covers.example.com/lazy-native.jpg'
+        host, _ = boot(catalog({ROOT_URL: (200, gif_feed('Jpeg Native', (jpg_url, 'image/jpeg')), {}),
+                                jpg_url: (200, jpeg(), {})}))
+        self.assertIn('Jpeg Native', host.texts())
+        self.assertEqual(kinds(host).count('image'), 1)
+        self.assertEqual(host.requires, [], 'native JPEG does not load any Lua image module')
+
         host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
                                 COVER_URL: (200, jpeg(), {})}),
                        fail_requires={'lazy_img_jpeg'})
