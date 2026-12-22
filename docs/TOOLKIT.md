@@ -42,6 +42,16 @@ they move through bounded chunks, decode in slices and can be cancelled.
   decode like plain WebP. `Codec.to_png` / `Codec.png_bytes` pipe a source
   through a decoder into the streaming PNG encoder. PNG display uses the host's
   native decoder (`ctx.image:decode`).
+- **`src/image/svg.lua` and `src/image/svg/`** - bounded SVG subset renderer
+  (`Svg.decode`, `Svg.bmp`, `Svg.decode_bmp`, `Svg.is_svg`). Parses shapes,
+  paths/arcs, inline/CSS styles, gradients and bitmap text into flat shape
+  records, then rasterizes fixed 4-row bands into RGBA bytes or incremental
+  grayscale BMP rows with `Async.checkpoint()` cancellation. Inputs are capped
+  at 256 KB (`Svg.MAX_BYTES`), 128 shapes, 2048 points/subpaths, 384 px per
+  side and 65536 output pixels; malformed or oversized input returns `nil`.
+  `src/css_values.lua` supplies only the color parser used by SVG styles;
+  `Image.svg_root` / `Image.SNIFF_BYTES` scan up to 64 KB of prolog for SVG
+  sniffing. Not wired into covers or the bundle yet.
 
 ## Codec rules
 
