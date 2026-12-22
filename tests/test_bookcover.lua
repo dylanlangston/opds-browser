@@ -99,13 +99,18 @@ end
 
 local S = dofile('src/viewmodels/state.lua')
 local saved_ctx, saved_fonts = S.ctx, S.fonts
-local drawn
+local drawn, decoded, released = nil, 0, 0
 calls, seen = 0, nil
 S.ctx = {
   image = {
     decode = function(_, data)
       drawn = data
-      return { release = function() end }
+      decoded = decoded + 1
+      return {
+        release = function()
+          released = released + 1
+        end,
+      }
     end,
   },
   hex = native_hex.hex,
@@ -130,4 +135,12 @@ local g = {
 Bookcover.draw(g, {}, 0, 0, { width = 300, height = 398 }, 'T', 'Author', false)
 eq(drawn, expected, 'book frame decodes through the native hex api')
 check(calls >= 1, 'book frame used native hex decode')
+eq(decoded, 1, 'book frame decodes once')
+eq(type(Bookcover.release), 'function', 'book cover exposes release')
+Bookcover.release()
+eq(released, 1, 'release frees the cached frame image')
+Bookcover.draw(g, {}, 0, 0, { width = 300, height = 398 }, 'T', 'Author', false)
+eq(decoded, 2, 'release allows the frame to decode again')
+Bookcover.release()
+eq(released, 2, 'second release frees the re-decoded frame image')
 S.ctx, S.fonts = saved_ctx, saved_fonts

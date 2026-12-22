@@ -1599,6 +1599,47 @@ class Browse(unittest.TestCase):
         self.assertTrue(logfile.exists(), 'leave flushes the log file')
         self.assertIn('leaving', logfile.read_text())
 
+    def test_leaving_releases_runtime_images_and_allows_reuse(self):
+        list_feed = b'''<feed><title>Lifecycle</title>
+<entry><title>Lifecycle Book</title><author><name>Ann Author</name></author>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="https://covers.example.com/lifecycle.jpg"/>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://books.example.com/lifecycle.epub"/>
+</entry></feed>'''
+        routes = {
+            ROOT_URL: (200, list_feed, {}),
+            'https://covers.example.com/lifecycle.jpg': (200, jpeg(300, 450), {}),
+        }
+        host, _ = boot(catalog(routes))
+        self.assertIn('image', kinds(host))
+        host.tap_label('Lifecycle Book')
+        self.assertIn('Download', host.texts())
+        images = [c for c in host.calls() if c[0] in (b'image', 'image')]
+        self.assertEqual(len(images), 2, 'the frame and cover are drawn')
+        cover = images[1]
+        host.tap(
+            int(cover[2]) + int(cover[4][b'w']) // 2,
+            int(cover[3]) + int(cover[4][b'h']) // 2,
+        )
+        for _ in range(10):
+            host.advance(50)
+            host.draw()
+        self.assertNotIn('Download', host.texts(), 'the cover is open fullscreen')
+        self.assertEqual(len(host.live_images), 3, 'row, frame and fullscreen covers are live')
+        host.leave()
+        self.assertEqual(host.live_images, set(), 'leave releases all runtime images')
+        host.g.on_load(host.g.ctx)
+        host.draw()
+        self.assertIn('www.gutenberg.org', host.texts())
+        back = '(function() return on_input(ctx, {type="key", key="back", phase="up"}) end)()'
+        self.assertFalse(host.L.eval(back), 'leave clears stale fullscreen cover state')
+        tap_first_source(host)
+        self.assertIn('Lifecycle Book', host.texts())
+        host.tap_label('Lifecycle Book')
+        images = [c for c in host.calls() if c[0] in (b'image', 'image')]
+        self.assertEqual(len(images), 2, 'the frame and cover decode again after release')
+        self.assertEqual(len(host.live_images), 2, 'fresh runtime images are tracked again')
+        self.assertIn('Download', host.texts())
+
     def test_a_notification_slides_in(self):
         routes = {
             ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),

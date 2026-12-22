@@ -24,6 +24,19 @@ Bookcover.pack = pack
 
 local image, image_key
 local failed = {}
+local fonts
+
+Bookcover.release = function()
+  if image and image.release then
+    pcall(function()
+      image:release()
+    end)
+  end
+  image = nil
+  image_key = nil
+  failed = {}
+  fonts = nil
+end
 
 local frame = function(rtl, dark)
   local key = (rtl and 'r' or 'l') .. (dark and 'd' or 'l')
@@ -81,8 +94,6 @@ Bookcover.window = function(size, rtl)
   local x, y, w, h = window_at(size.x, size.y, size.width, size.height, rtl)
   return { x = x, y = y, w = w, h = h }
 end
-
-local fonts
 
 local size_font = function(n, fallback)
   local ok, font = pcall(function()
