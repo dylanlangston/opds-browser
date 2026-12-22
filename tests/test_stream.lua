@@ -1,7 +1,7 @@
 local Stream = dofile('src/stream.lua')
 
 local store = {}
-local calls = { read = 0, max = 0, writes = 0, appends = 0 }
+local calls = { read = 0, max = 0, writes = 0, appends = 0, write_max = 0 }
 local files = {
   size = function(self, n)
     return store[n] and #store[n] or 0
@@ -17,11 +17,13 @@ local files = {
   end,
   write = function(self, n, d)
     calls.writes = calls.writes + 1
+    calls.write_max = math.max(calls.write_max, #d)
     store[n] = d
     return true
   end,
   append = function(self, n, d)
     calls.appends = calls.appends + 1
+    calls.write_max = math.max(calls.write_max, #d)
     store[n] = (store[n] or '') .. d
     return true
   end,
@@ -182,3 +184,42 @@ local false_writer = Stream.writer(ctx, 'fail.bin', { chunk = 1 })
 local ffok = false_writer:write('abc')
 eq(ffok, nil, 'writer propagates false host write result')
 files.write = real_write
+
+calls.writes, calls.appends, calls.write_max = 0, 0, 0
+local large = string.rep('abcdefg', 40)
+local chunked = Stream.writer(ctx, 'chunked.bin', { chunk = 7 })
+eq(chunked:write(large), true, 'oversized write succeeds')
+chunked:close()
+eq(store['chunked.bin'], large, 'oversized write preserves content')
+check(calls.write_max <= 7, 'oversized write keeps host calls within chunk')
+check(calls.writes == 1 and calls.appends >= 5, 'oversized write splits into bounded flushes')
+
+calls.writes, calls.appends, calls.write_max = 0, 0, 0
+local appended = Stream.writer(ctx, 'chunked.bin', { append = true, chunk = 5 })
+eq(appended:write('0123456789abc'), true, 'oversized append write succeeds')
+appended:close()
+eq(store['chunked.bin'], large .. '0123456789abc', 'oversized append preserves content')
+check(calls.write_max <= 5, 'oversized append stays within chunk')
+eq(calls.writes, 0, 'append writer never uses overwrite write')
+check(calls.appends >= 3, 'oversized append splits into appends')
+
+calls.writes, calls.appends, calls.write_max = 0, 0, 0
+local cancel_token = Stream.token()
+local cancelling = Stream.writer(ctx, 'partial.bin', {
+  token = cancel_token,
+  chunk = 4,
+  on_progress = function()
+    Stream.cancel(cancel_token)
+  end,
+})
+local cok, cerr = cancelling:write('abcdefghij')
+eq(cok, nil, 'cancelled oversized write returns nil')
+eq(cerr, 'cancelled', 'cancelled oversized write reports cancelled')
+eq(store['partial.bin'], 'abcd', 'cancellation stops after the first flushed piece')
+eq(calls.writes, 1, 'no host writes after cancellation')
+
+local empty = Stream.writer(ctx, 'empty.bin', { chunk = 4 })
+eq(empty:write(''), true, 'empty write returns true')
+eq(empty:write(12), nil, 'non-string write returns nil')
+eq(select(2, empty:write(12)), 'invalid', 'non-string write reports invalid')
+eq(empty:close(), true, 'empty writer close succeeds')
