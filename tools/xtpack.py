@@ -201,8 +201,8 @@ def build_container(manifest_obj, pubkey, code_files, data_files, icons=None):
     obj['wrapped_dek_pack'] = wrapped.hex()
     iv = os.urandom(16)
     plain = xtapp.build_xtco(code_files)
-    if len(plain) > xtapp.LICORICE_INMEM_MAX:
-        raise SystemExit(f'code section {len(plain)} bytes exceeds the in-RAM limit {xtapp.LICORICE_INMEM_MAX}')
+    if len(plain) > xtapp.LICORICE_FILE_MAX:
+        raise SystemExit(f'code section {len(plain)} bytes exceeds the streamed-file limit {xtapp.LICORICE_FILE_MAX}')
     code = xtapp.licorice_ctr(dek, iv, plain)
     obj['iv_code'] = iv.hex()
     obj['hmac_code'] = xtapp.licorice_section_hmac(dek, code).hex()

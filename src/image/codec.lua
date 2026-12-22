@@ -1,11 +1,7 @@
--- Format-sniffing dispatcher over the streaming decoders and the PNG encoder.
+-- Format-sniffing dispatcher over the lazy streaming decoders and PNG encoder.
 local Source = dofile('src/image/source.lua')
 local Image = dofile('src/image.lua')
-local JPEG = dofile('src/image/jpeg.lua')
-local GIF = dofile('src/image/gif.lua')
-local BMP = dofile('src/image/bmp.lua')
-local VP8 = dofile('src/image/vp8/decoder.lua')
-local PNG = dofile('src/image/png.lua')
+local Lazy = dofile('src/image/lazy.lua')
 
 local Codec = {}
 
@@ -17,16 +13,32 @@ Codec.open = function(value, opts)
   end
   local fmt = Image.format(src:sub(1, 512))
   if fmt == 'jpeg' then
+    local JPEG = Lazy.jpeg()
+    if not JPEG then
+      return nil, 'unsupported'
+    end
     local job, err = JPEG.open(src, opts)
     if job then
       job.format = 'jpeg'
     end
     return job, err
   elseif fmt == 'gif' then
+    local GIF = Lazy.gif()
+    if not GIF then
+      return nil, 'unsupported'
+    end
     return GIF.open(src, opts)
   elseif fmt == 'bmp' then
+    local BMP = Lazy.bmp()
+    if not BMP then
+      return nil, 'unsupported'
+    end
     return BMP.open(src, opts)
   elseif fmt == 'webp' then
+    local VP8 = Lazy.webp()
+    if not VP8 then
+      return nil, 'unsupported'
+    end
     local job, err = VP8.open(src, opts)
     if job then
       job.format = 'webp'
@@ -43,6 +55,10 @@ Codec.to_png = function(value, sink, opts)
   local job, err = Codec.open(value, opts)
   if not job then
     return nil, err
+  end
+  local PNG = Lazy.png()
+  if not PNG then
+    return nil, 'unsupported'
   end
   local enc = PNG.encoder(sink, job.width, job.height)
   local ok, run_err = job:run(function(row, y)

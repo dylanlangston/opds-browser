@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -16,6 +17,29 @@ SIZES = {'small': 17, 'medium': 20, 'large': 26}
 
 STUBS = r'''
 calls = {}
+local __opds_load = load
+local __opds_require_cache = {}
+function require(name)
+  if py_cache_requires and py_cache_requires() then
+    local hit = __opds_require_cache[name]
+    if hit ~= nil then
+      return hit
+    end
+  end
+  local src = py_require(name)
+  if type(src) ~= 'string' or src == '' then
+    error("module '" .. tostring(name) .. "' not found")
+  end
+  local chunk, err = __opds_load(src, '@' .. tostring(name), 't')
+  if not chunk then
+    error(err)
+  end
+  local result = chunk()
+  if py_cache_requires and py_cache_requires() then
+    __opds_require_cache[name] = result
+  end
+  return result
+end
 function rec(kind, ...)
   calls[#calls + 1] = table.pack(kind, ...)
 end
@@ -220,9 +244,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Host:
-    def __init__(self, app_dir, workdir, net=None, locale='en', width=WIDTH, height=HEIGHT, dark=False, occlusion=None, pattern=True):
+    def __init__(self, app_dir, workdir, net=None, locale='en', width=WIDTH, height=HEIGHT, dark=False, occlusion=None, pattern=True, fail_requires=None, cache_requires=False):
         self.app = Path(app_dir)
         self.workdir = Path(workdir)
+        self.fail_requires = set(fail_requires or ())
+        self.cache_requires = cache_requires
         self.net = net
         self.dark = dark
         self.pattern = pattern
@@ -240,6 +266,7 @@ class Host:
         self.confirm_answer = True
         self.millis = 100000
         self.timers = []
+        self.requires = []
         self._fonts = {}
         self.L = lua54.LuaRuntime(unpack_returned_tuples=True, encoding=None)
         self.g = self.L.globals()
@@ -276,6 +303,8 @@ class Host:
             'py_image_release': self.image_release,
             'py_after': self.after,
             'py_longtask': lambda what: self.longtask.append(text(what)),
+            'py_require': self.require_source,
+            'py_cache_requires': lambda: self.cache_requires,
         }
         for name, fn in bridges.items():
             setattr(self.g, name, fn)
@@ -286,12 +315,26 @@ class Host:
         self.L.execute('package = nil; io = nil; os = nil')
         self.L.execute(f"ctx.i18n.locale = {locale!r}")
         self.L.execute(f"dofile([[{(self.app / ENTRY).as_posix()}]])")
-        self.L.execute('load = nil; loadstring = nil; collectgarbage = nil; debug = nil; dofile = nil; require = nil')
+        self.L.execute('load = nil; loadstring = nil; collectgarbage = nil; debug = nil; dofile = nil')
         self.g.on_load(self.g.ctx)
         self._draw = self.L.eval('function() calls = {}; on_draw(ctx, g); return calls end')
         self._fire = self.L.eval('function(t) on_input(ctx, t) end')
         self._leave = self.L.eval('function() on_leave() end')
         self.draw()
+
+    def require_source(self, name):
+        name = text(name)
+        if not re.fullmatch(r'[a-zA-Z0-9_]+', name):
+            return None
+        self.requires.append(name)
+        if name in self.fail_requires:
+            return None
+        base = (self.app / ENTRY).parent
+        suffix = '.min.lua' if ENTRY.endswith('.min.lua') else '.lua'
+        path = base / (name + suffix)
+        if not path.is_file():
+            path = base / (name + '.lua')
+        return path.read_bytes() if path.is_file() else None
 
     def json_decode(self, value):
         if not isinstance(value, (bytes, str)):

@@ -5,9 +5,8 @@ local H = dofile('src/viewmodels/host.lua')
 local Session = dofile('src/viewmodels/session.lua')
 local Covercache = dofile('src/viewmodels/covercache.lua')
 local Image = dofile('src/image.lua')
-local JPEG = dofile('src/image/jpeg.lua')
-local PNG = dofile('src/image/png.lua')
 local Codec = dofile('src/image/codec.lua')
+local Lazy = dofile('src/image/lazy.lua')
 local Stream = dofile('src/stream.lua')
 local Async = dofile('src/async.lua')
 local BMPWrite = dofile('src/image/bmp_write.lua')
@@ -146,6 +145,14 @@ Webcover.fetch = function(cover_url)
   local fmt = Image.format(src:sub(1, 512))
   LOG.debug('webcover', 'og #' .. id .. ' ' .. tostring(fmt) .. ' ' .. src:size() .. ' bytes')
   if fmt == 'jpeg' then
+    local JPEG = Lazy.jpeg()
+    local PNG = Lazy.png()
+    if not JPEG or not PNG then
+      LOG.warn('webcover', 'decode unavailable #' .. id)
+      cleanup()
+      settled = true
+      return nil
+    end
     local job, jerr = JPEG.open(src)
     if not job then
       LOG.warn('webcover', 'decode failed #' .. id .. ' ' .. tostring(jerr))

@@ -98,12 +98,14 @@ def tap_first_source(host):
             return
 
 
-def boot(net, locale='en', settings=None, dark=False, enter=True, occlusion=None, pattern=True):
+def boot(net, locale='en', settings=None, dark=False, enter=True, occlusion=None, pattern=True,
+         fail_requires=None, cache_requires=False):
     work = Path(tempfile.mkdtemp(dir=TMP, prefix='opds-host-'))
     (work / 'app').mkdir()
     if settings is not None:
         (work / 'app' / 'settings.txt').write_text(settings)
-    host = Host(ROOT, work, net=net, locale=locale, dark=dark, occlusion=occlusion, pattern=pattern)
+    host = Host(ROOT, work, net=net, locale=locale, dark=dark, occlusion=occlusion, pattern=pattern,
+                fail_requires=fail_requires, cache_requires=cache_requires)
     if enter:
         tap_first_source(host)
     return host, work
@@ -144,10 +146,11 @@ class Browse(unittest.TestCase):
         host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {})}))
         hidden = host.L.eval(
             '(function() return load == nil and loadstring == nil and collectgarbage == nil '
-            'and debug == nil and dofile == nil and require == nil and io == nil and os == nil '
+            'and debug == nil and dofile == nil and io == nil and os == nil '
             'and package == nil end)()'
         )
         self.assertTrue(hidden, 'forbidden sandbox globals are absent')
+        self.assertEqual(host.L.eval('type(require)'), b'function')
         res = host.L.eval(
             "(function() return ctx.storage:read('settings.txt', 0, 70000) end)()"
         )
@@ -2878,6 +2881,41 @@ class Browse(unittest.TestCase):
         for title, _, _ in formats:
             self.assertIn(title, texts)
         self.assertEqual(kinds(host).count('image'), 5)
+
+    def test_lazy_image_codecs_load_only_needed_modules(self):
+        def gif_feed(name, cover):
+            return (
+                '<feed><title>Lazy</title><entry><title>' + name + '</title>'
+                '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+                'href="https://books.example.com/1.epub"/>'
+                '<link rel="http://opds-spec.org/image" type="' + cover[1] + '" href="' + cover[0] + '"/>'
+                '</entry></feed>'
+            ).encode()
+
+        gif_url = 'https://covers.example.com/lazy.gif'
+        host, _ = boot(catalog({ROOT_URL: (200, gif_feed('Gif Lazy', (gif_url, 'image/gif')), {}),
+                                gif_url: (200, gif(), {})}))
+        self.assertIn('Gif Lazy', host.texts())
+        self.assertIn('lazy_img_gif', host.requires)
+        self.assertIn('lazy_img_png', host.requires)
+        self.assertNotIn('lazy_img_jpeg', host.requires)
+        self.assertNotIn('lazy_img_webp', host.requires)
+        self.assertNotIn('lazy_img_svg', host.requires)
+
+        webp_url = 'https://covers.example.com/lazy.webp'
+        host, _ = boot(catalog({ROOT_URL: (200, gif_feed('Webp Lazy', (webp_url, 'image/webp')), {}),
+                                webp_url: (200, webp(), {})}), cache_requires=True)
+        self.assertIn('Webp Lazy', host.texts())
+        self.assertIn('lazy_img_webp', host.requires)
+        self.assertIn('lazy_img_png', host.requires)
+        self.assertNotIn('lazy_img_jpeg', host.requires)
+        self.assertNotIn('lazy_img_gif', host.requires)
+        self.assertNotIn('lazy_img_svg', host.requires)
+
+        host, _ = boot(catalog({ROOT_URL: (200, fixture('gutenberg_root.opds'), {}),
+                                COVER_URL: (200, jpeg(), {})}),
+                       fail_requires={'lazy_img_jpeg'})
+        self.assertIn('Project Gutenberg', host.texts())
 
     def test_a_webp_cover_decodes_in_lua(self):
         feed = ('<feed><title>Mixed</title>'
