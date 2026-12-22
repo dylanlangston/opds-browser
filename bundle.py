@@ -86,8 +86,27 @@ LAZY_SPECS = {
         ],
         'return': 'return IMAGE_PNG',
     },
+    'lazy_img_svg': {
+        'modules': [
+            'css_values',
+            'image/svg/font',
+            'image/svg/gradient',
+            'image/svg/style',
+            'image/svg/path',
+            'image/svg/parse',
+            'image/svg/raster',
+            'image/svg',
+        ],
+        'external': [
+            ('image', 'Image', 'IMAGE'),
+            ('image/chars', 'Chars', 'IMAGE_CHARS'),
+            ('image/bmp_write', 'BMPWrite', 'IMAGE_BMP_WRITE'),
+            ('async', 'Async', 'ASYNC'),
+        ],
+        'return': 'return IMAGE_SVG',
+    },
 }
-RAW_LAZY = {'lazy_img_svg'}
+RAW_LAZY = {'lazy_img_svg', 'lazy_img_webp'}
 IMPORT = re.compile(r"^local (\w+) = dofile\('src/([\w/]+)\.lua'\)\n?", re.M)
 IMPORT_EXPR = re.compile(r"dofile\('src/([\w/]+)\.lua'\)")
 

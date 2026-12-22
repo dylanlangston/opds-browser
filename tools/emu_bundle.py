@@ -25,6 +25,17 @@ def main():
     with open(out / 'index.min.lua', 'w') as minified:
         subprocess.run(['node', str(ROOT / 'tools/minify.js'), str(out / 'index.lua')],
                        check=True, stdout=minified)
+    bundle.write_lazy(out)
+    for src in sorted(out.glob('lazy_*.lua')):
+        base = src.stem
+        if base in ('lazy_img_svg', 'lazy_img_webp'):
+            shutil.copy(src, out / 'app' / f'{base}.lua')
+            continue
+        mini = out / f'{base}.min.lua'
+        with open(mini, 'w') as minified:
+            subprocess.run(['node', str(ROOT / 'tools/minify.js'), str(src)],
+                           check=True, stdout=minified)
+        shutil.copy(mini, out / 'app' / f'{base}.lua')
     shutil.copy(ROOT / 'icon.png', out / 'app/icon.png')
     subprocess.run([sys.executable, str(ROOT / 'tools/version.py'), '--stamp',
                     str(ROOT / 'manifest.json'), str(out / 'app/manifest.json')], check=True)

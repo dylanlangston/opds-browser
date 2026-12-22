@@ -3,7 +3,7 @@
 -- app's own decoders or fallbacks.
 
 local Image = {}
-Image.ACCEPT = 'image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1'
+Image.ACCEPT = 'image/png, image/jpeg, image/bmp, image/gif, image/svg+xml, */*;q=0.1'
 
 Image.SNIFF_BYTES = 65536
 

@@ -54,6 +54,21 @@ Webcover.prefer_small = function(cover_url)
   return base ~= nil and small_origins[base] == true
 end
 
+local read_string = function(name, size)
+  local reader = Stream.reader(S.ctx, name)
+  local parts, at = {}, 0
+  while at < size do
+    Async.checkpoint()
+    local chunk = reader:read(math.min(Stream.CHUNK, size - at))
+    if not chunk or chunk == '' then
+      break
+    end
+    parts[#parts + 1] = chunk
+    at = at + #chunk
+  end
+  return table.concat(parts)
+end
+
 local decode_bmp = function(data, max_pixels)
   local job = Codec.open(data, { max_pixels = max_pixels })
   if not job then
@@ -144,6 +159,31 @@ Webcover.fetch = function(cover_url)
   local src = Stream.bytes(S.ctx, tmp)
   local fmt = Image.format(src:sub(1, 512))
   LOG.debug('webcover', 'og #' .. id .. ' ' .. tostring(fmt) .. ' ' .. src:size() .. ' bytes')
+  if fmt == 'svg' then
+    if src:size() > Codec.SVG_MAX_BYTES then
+      LOG.warn('webcover', 'svg too large #' .. id .. ' ' .. src:size() .. ' bytes')
+      cleanup()
+      settled = true
+      return nil
+    end
+    local ok, bmp = pcall(Codec.svg_bmp, read_string(tmp, src:size()), { max_w = 270, max_h = 390 })
+    if not ok or not bmp then
+      LOG.warn('webcover', 'svg decode failed #' .. id)
+      cleanup()
+      settled = true
+      return nil
+    end
+    cleanup()
+    settled = true
+    if #bmp <= Webcover.MAX_RAW_BYTES then
+      Covercache.save(key, bmp)
+      Covercache.touch(key, #bmp)
+      Covercache.prune()
+    end
+    LOG.info('webcover', 'cover #' .. id .. ' ' .. #bmp .. ' bytes')
+    pcall(LOG.flush)
+    return bmp
+  end
   if fmt == 'jpeg' then
     local JPEG = Lazy.jpeg()
     local PNG = Lazy.png()

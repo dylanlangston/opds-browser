@@ -26,7 +26,7 @@ COVER_URL = 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg'
 EPUB_URL = 'https://www.gutenberg.org/ebooks/11.epub'
 CALIBRE_URL = 'https://calibre.example.com/opds/'
 WOLNE_URL = 'https://wolnelektury.pl/opds/'
-IMAGE_ACCEPT = 'image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1'
+IMAGE_ACCEPT = 'image/png, image/jpeg, image/bmp, image/gif, image/svg+xml, */*;q=0.1'
 
 SEARCH_FEED = b'''<feed xmlns="http://www.w3.org/2005/Atom"><title>Search: alice</title>
 <entry><title>Alice in Wonderland</title><author><name>Lewis Carroll</name></author>
@@ -2916,6 +2916,46 @@ class Browse(unittest.TestCase):
                                 COVER_URL: (200, jpeg(), {})}),
                        fail_requires={'lazy_img_jpeg'})
         self.assertIn('Project Gutenberg', host.texts())
+
+    def test_svg_cover_renders_and_loads_lazily(self):
+        svg = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">'
+            b'<rect width="20" height="20" fill="#000000"/></svg>'
+        )
+        url = 'https://covers.example.com/vector.svg'
+        feed = (
+            '<feed><title>SVG</title><entry><title>SVG Book</title>'
+            '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" '
+            'href="https://books.example.com/1.epub"/>'
+            '<link rel="http://opds-spec.org/image" type="image/svg+xml" href="' + url + '"/>'
+            '</entry></feed>'
+        ).encode()
+        host, work = boot(
+            catalog({ROOT_URL: (200, feed, {}), url: (200, svg, {'content-type': 'image/svg+xml'})}),
+            settings=settings_text(ROOT_URL, log='debug'),
+        )
+        self.assertIn('SVG Book', host.texts())
+        self.assertEqual(kinds(host).count('image'), 1, 'SVG feed cover renders')
+        self.assertIn('lazy_img_svg', host.requires)
+        self.assertNotIn('lazy_img_jpeg', host.requires)
+        self.assertNotIn('lazy_img_gif', host.requires)
+        self.assertNotIn('lazy_img_webp', host.requires)
+        self.assertNotIn('lazy_img_png', host.requires)
+        host.tap_label('SVG Book')
+        self.assertIn('Download', host.texts())
+        cover = [c for c in host.calls() if c[0] in (b'image', 'image')][-1]
+        host.tap(
+            int(cover[2]) + int(cover[4][b'w']) // 2,
+            int(cover[3]) + int(cover[4][b'h']) // 2,
+        )
+        for _ in range(10):
+            host.advance(50)
+            host.draw()
+        host.leave()
+        log = (work / 'app' / 'opds.log').read_text()
+        self.assertIn('cover: decoded svg in lua', log)
+        self.assertIn('coverfull: decoded svg', log)
+        self.assertNotIn('lazy_img_jpeg', host.requires)
 
     def test_a_webp_cover_decodes_in_lua(self):
         feed = ('<feed><title>Mixed</title>'

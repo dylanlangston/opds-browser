@@ -70,13 +70,16 @@ version: ## Print this build's date-based semver.
 bundle: ## Build the Lua bundle from src/ into build/.
 	$(PY) bundle.py
 
+RAW_LAZY := lazy_img_svg lazy_img_webp
+
 minify: bundle ## Minify the bundle and lazy modules into build/*.min.lua.
+	rm -f build/lazy_img_svg.min.lua build/lazy_img_webp.min.lua
 	node tools/minify.js build/index.lua > build/index.min.lua
 	@for src in build/lazy_*.lua; do \
 		[ -e "$$src" ] || continue; \
 		case "$$src" in *.min.lua) continue;; esac; \
 		base=$$(basename "$$src" .lua); \
-		[ "$$base" = "lazy_img_svg" ] && continue; \
+		case " $(RAW_LAZY) " in *" $$base "*) continue;; esac; \
 		node tools/minify.js "$$src" > "$${src%.lua}.min.lua" || exit 1; \
 	done
 	@wc -c build/index.lua build/index.min.lua build/lazy_*.lua build/lazy_*.min.lua
@@ -134,7 +137,7 @@ package: test-min ## Build the installable .xtapp from the minified bundle.
 		[ -e "$$src" ] || continue; \
 		case "$$src" in *.min.lua) continue;; esac; \
 		base=$$(basename "$$src" .lua); \
-		if [ "$$base" = "lazy_img_svg" ]; then cp "$$src" "build/app/$$base.lua"; else cp "$${src%.lua}.min.lua" "build/app/$$base.lua"; fi; \
+		case " $(RAW_LAZY) " in *" $$base "*) cp "$$src" "build/app/$$base.lua";; *) cp "$${src%.lua}.min.lua" "build/app/$$base.lua";; esac; \
 	done
 	$(PY) tools/xtpack.py build/app -o $(PACKAGE)
 

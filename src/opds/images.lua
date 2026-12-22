@@ -17,6 +17,10 @@ local RASTER = {
   ['image/x-ms-bmp'] = true,
 }
 
+local VECTOR = {
+  ['image/svg+xml'] = true,
+}
+
 local EXT_MIME = {
   jpg = 'image/jpeg',
   jpeg = 'image/jpeg',
@@ -24,6 +28,7 @@ local EXT_MIME = {
   gif = 'image/gif',
   webp = 'image/webp',
   bmp = 'image/bmp',
+  svg = 'image/svg+xml',
 }
 
 local image_ok = function(href)
@@ -57,7 +62,7 @@ local image_rank = function(l)
   if RASTER[mime] then
     return 1
   end
-  if mime == nil or mime == '' then
+  if VECTOR[mime] or mime == nil or mime == '' then
     return 2
   end
   return 3

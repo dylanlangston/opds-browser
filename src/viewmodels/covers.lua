@@ -199,6 +199,26 @@ next_cover = function()
             finish(item, decoded)
             return
           end
+          if fmt == 'svg' and size <= Codec.SVG_MAX_BYTES then
+            local bytes = read_file(tmp, size)
+            if Async.cancelled() then
+              return
+            end
+            local ok, bmp = pcall(Codec.svg_bmp, bytes, { max_w = DECODE.max_w, max_h = DECODE.max_h })
+            if ok and bmp then
+              decoded = decode(bmp)
+              if decoded then
+                LOG.debug('cover', 'decoded svg in lua ' .. item.url)
+              end
+            end
+          end
+          if decoded then
+            pcall(function()
+              S.ctx.files:remove(tmp)
+            end)
+            finish(item, decoded)
+            return
+          end
           if fmt == 'jpeg' or fmt == 'gif' or fmt == 'bmp' or fmt == 'webp' then
             local ok, png, extra = pcall(Codec.png_bytes, src, { max_pixels = LUA_PIXELS })
             if not ok then

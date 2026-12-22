@@ -22,8 +22,14 @@ unverified.
 - **Storage** (`ctx.storage` / `ctx.files`, the SD sandbox) has a quota of
   `{max_bytes = 134217728, max_files = 512}` (same source).
 - **Package sections** ([x4pro-emu](https://github.com/dylanlangston/x4pro-em/blob/x4pro-net/docs/licorice-apps.md)):
-  code up to 512 KB, assets up to 1 MB, data at most 128 files, assets at most
-  2048 files; a single streamed file read is capped at 1 MB.
+  code up to 512 KB in RAM, then streamed per file from the card up to the 1 MB
+  single-file limit; assets up to 1 MB, data at most 128 files, assets at most
+  2048 files. The current package is 536,096 B with a 533,860 B streamed code
+  section in 7 files: 411,681 B entry plus lazy modules for JPEG (10,946 B),
+  GIF (8,255 B), BMP (2,705 B), PNG (5,320 B), WebP/VP8 (42,240 B) and
+  SVG/color parsing (51,969 B). Only the base dispatcher and a format's module
+  are loaded for a given cover; the SVG and WebP lazy files stay unminified to
+  keep the code section over the 512 KB streaming threshold.
 
 ## Sandbox paths
 
@@ -45,11 +51,13 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   Downloads use the full sanitized book title and full extension. Fixture
   feeds and app-private files keep short names (`c1.xml`, `opds.log`,
   `pack1.bin`/`pack2.bin`, `cpack.idx`).
-- **The sandbox has no `collectgarbage`, `load`, `loadstring`, `os` or `io`.**
-  Calling `collectgarbage` aborts the app; the host offers `ctx.gc:collect()`
-  and `ctx.gc:count()` instead. `coroutine` (create/yield/resume/wrap/status),
-  `table`, `string` (including `string.pack`), `math`, `utf8`, `select`,
-  `string.format` and `pcall` are present.
+- **The sandbox has no `collectgarbage`, `load`, `loadstring`, `os`, `io` or
+  `package`.** Calling `collectgarbage` aborts the app; the host offers
+  `ctx.gc:collect()` and `ctx.gc:count()` instead. The global `require` loads
+  source modules from the package code section by name and caches the returned
+  table permanently. `coroutine` (create/yield/resume/wrap/status), `table`,
+  `string` (including `string.pack`), `math`, `utf8`, `select`, `string.format`
+  and `pcall` are present.
 - **`ctx.files:append`, `write`, `read`, `size`, `exists`, `remove`, `list` and
   `folder` exist.** Reads are capped at 64 KB per call; larger reads return nil
   instead of truncating. `write`/`append` accept up to 256 KB per call.
@@ -72,8 +80,9 @@ Verified in the emulated Licorice firmware (XTOS `26121904`) by printing
   output (a 40x30 input with `max_w=20` returned 20x15). The app hands
   PNG/JPEG/BMP files up to 280000 bytes to the native decoder in both
   `covers.lua` and `coverfull.lua` (a conservative cap below the tested
-  281030-byte input) and keeps the Lua codecs for WebP/GIF and larger or
-  unsupported inputs. Inputs above the tested size are unverified; the earlier
+  281030-byte input) and keeps the Lua codecs for WebP/GIF, the lazy SVG
+  rasterizer for SVG covers, and larger or unsupported inputs. Inputs above
+  the tested size are unverified; the earlier
   1400x2100 JPEG (662 KB) returned nil. The harness models the option and
   runtime-image limits. A session can hold at most 8 runtime images (524288
   bytes total), so Covers keeps 7 row thumbnails on the feed, retains at most
@@ -166,7 +175,7 @@ background over the low-resolution preview and are cached separately with an
 
 Cover requests from the queue, fullscreen loader and Calibre-Web `/sm`/`/og`
 paths share `Image.ACCEPT`:
-`image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1`. Native-decoder
+`image/png, image/jpeg, image/bmp, image/gif, image/svg+xml, */*;q=0.1`. Native-decoder
 formats are preferred and WebP is not listed explicitly; it remains accepted
 through the `*/*` fallback and Lua codec path. Explicitly advertising WebP can
 make servers return lossless VP8L WebP, which the VP8 path does not decode.

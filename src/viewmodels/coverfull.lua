@@ -176,6 +176,20 @@ Coverfull.load = function(url)
           Covercache.save(cache_key, bytes)
         end
         img = decode_bytes(bytes)
+      elseif fmt == 'svg' then
+        if size <= Codec.SVG_MAX_BYTES then
+          local ok, bmp, sw, sh =
+            pcall(Codec.svg_bmp, read_file(name, size), { max_w = S.w or 480, max_h = S.h or 800 })
+          if ok and bmp then
+            if cache_key and #bmp <= Coverfull.MAX_CACHE_BYTES then
+              Covercache.save(cache_key, bmp)
+            end
+            img = decode_bytes(bmp)
+            if img then
+              LOG.debug('coverfull', 'decoded svg ' .. tostring(sw) .. 'x' .. tostring(sh))
+            end
+          end
+        end
       end
       if Async.cancelled() or mygen ~= gen or S.cover_hires_url ~= url then
         if img then

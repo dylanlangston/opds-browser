@@ -34,14 +34,16 @@ they move through bounded chunks, decode in slices and can be cancelled.
 - **`src/image/source.lua`** - `Source.of` wraps strings or accepts any object
   with `byte(pos)`, `sub(a, b)` and `size()`; `Source.view` exposes a slice of
   another source (used for WebP payloads).
-- **`src/image/codec.lua`** - sniffs the format and returns a streaming job
-  `{ width, height, run = function(self, emit) ... end }` for every Lua codec:
-  JPEG (1/8-scale rows), GIF, BMP and WebP/VP8. WebP parsing walks through a
-  `VP8X` canvas chunk to the embedded `VP8 ` or `VP8L` chunk, keeping the
-  canvas size and animation flag when present, and VP8X-wrapped `VP8 ` payloads
-  decode like plain WebP. `Codec.to_png` / `Codec.png_bytes` pipe a source
-  through a decoder into the streaming PNG encoder. PNG display uses the host's
-  native decoder (`ctx.image:decode`).
+- **`src/image/codec.lua`** - sniffs the format and dispatches to lazily loaded
+  format modules through `src/image/lazy.lua`: JPEG (1/8-scale rows), GIF, BMP
+  and WebP/VP8 return a streaming job
+  `{ width, height, run = function(self, emit) ... end }`; PNG uses the host's
+  native decoder (`ctx.image:decode`). `Codec.to_png` / `Codec.png_bytes` load
+  the JPEG/GIF/BMP/WebP module plus the PNG encoder, while `Codec.svg_bmp`
+  rasterizes an SVG cover to grayscale BMP bytes for the native decoder. WebP
+  parsing walks through a `VP8X` canvas chunk to the embedded `VP8 ` or `VP8L`
+  chunk, keeping the canvas size and animation flag when present, and
+  VP8X-wrapped `VP8 ` payloads decode like plain WebP.
 - **`src/image/svg.lua` and `src/image/svg/`** - bounded SVG subset renderer
   (`Svg.decode`, `Svg.bmp`, `Svg.decode_bmp`, `Svg.is_svg`). Parses shapes,
   paths/arcs, inline/CSS styles, gradients and bitmap text into flat shape
@@ -51,7 +53,15 @@ they move through bounded chunks, decode in slices and can be cancelled.
   side and 65536 output pixels; malformed or oversized input returns `nil`.
   `src/css_values.lua` supplies only the color parser used by SVG styles;
   `Image.svg_root` / `Image.SNIFF_BYTES` scan up to 64 KB of prolog for SVG
-  sniffing. Not wired into covers or the bundle yet.
+  sniffing. Feed/fullscreen/web cover paths rasterize SVG covers through
+  `Codec.svg_bmp` and cache the resulting BMP.
+- **Lazy image modules** - `bundle.py` builds `lazy_img_{jpeg,gif,bmp,webp,png,svg}`
+  as separate code-section files. The entry exposes shared base modules through
+  `_G._OPDS_SHARED`; `require` loads a format module on first use and the
+  wrapper in `src/image/lazy.lua` caches it. The package code section is kept
+  above 512 KB (with `lazy_img_svg` and `lazy_img_webp` left unminified) so the
+  firmware streams code files from the card instead of decrypting the whole
+  section into RAM at launch.
 
 ## Codec rules
 

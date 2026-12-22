@@ -6,6 +6,7 @@ local SUPPORTED = {
   ['image/png'] = true,
   ['image/gif'] = true,
   ['image/webp'] = true,
+  ['image/svg+xml'] = true,
 }
 
 local EXTENSIONS = {
@@ -14,6 +15,7 @@ local EXTENSIONS = {
   png = 'image/png',
   gif = 'image/gif',
   webp = 'image/webp',
+  svg = 'image/svg+xml',
 }
 
 local media_type = function(link)

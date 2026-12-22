@@ -4,6 +4,7 @@ local Image = dofile('src/image.lua')
 local Lazy = dofile('src/image/lazy.lua')
 
 local Codec = {}
+Codec.SVG_MAX_BYTES = 262144
 
 Codec.open = function(value, opts)
   opts = opts or {}
@@ -46,8 +47,25 @@ Codec.open = function(value, opts)
     return job, err
   elseif fmt == 'png' then
     return nil, 'native'
+  elseif fmt == 'svg' then
+    return nil, 'svg'
   end
   return nil, 'unsupported'
+end
+
+Codec.svg_bmp = function(value, opts)
+  if type(value) ~= 'string' or value == '' or #value > Codec.SVG_MAX_BYTES then
+    return nil, 'too_large'
+  end
+  local Svg = Lazy.svg()
+  if not Svg then
+    return nil, 'unsupported'
+  end
+  local ok, bmp, w, h = pcall(Svg.decode_bmp, value, opts or {})
+  if not ok or not bmp then
+    return nil, 'decode_failed'
+  end
+  return bmp, w, h
 end
 
 Codec.to_png = function(value, sink, opts)

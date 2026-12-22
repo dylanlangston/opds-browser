@@ -1,3 +1,5 @@
+local LOG = dofile('src/log.lua')
+
 local Lazy = {}
 
 local cache = {}
@@ -15,9 +17,11 @@ local function load(name, source_path)
     ok, mod = pcall(dofile, source_path)
   end
   if not ok or type(mod) ~= 'table' then
+    LOG.warn('image', 'module unavailable ' .. name)
     cache[name] = false
     return nil
   end
+  LOG.debug('image', 'loaded ' .. name)
   cache[name] = mod
   return mod
 end
@@ -40,6 +44,10 @@ end
 
 function Lazy.png()
   return load('lazy_img_png', 'src/image/png.lua')
+end
+
+function Lazy.svg()
+  return load('lazy_img_svg', 'src/image/svg.lua')
 end
 
 function Lazy.clear()

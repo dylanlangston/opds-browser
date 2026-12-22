@@ -217,7 +217,9 @@ local images_feed = assert(OPDS.parse_json(
    {"href":"/mid.webp","type":"image/webp","width":300,"height":450},
    {"href":"/large.png","type":"image/png","width":900,"height":1200},
    {"href":"/huge.avif","type":"image/avif","width":2000,"height":3000}
-  ]}
+  ]},
+ {"metadata":{"title":"Vector"},"links":[{"rel":"download","href":"/3.epub"}],
+  "images":[{"href":"/cover.svg","type":"image/svg+xml"}]}
 ]}
 ]],
   'https://x.org/'
@@ -225,6 +227,7 @@ local images_feed = assert(OPDS.parse_json(
 eq(images_feed.entries[1].cover, nil, 'unsupported image formats yield no cover')
 eq(images_feed.entries[2].cover, 'https://x.org/large.png', 'largest raster picked as full cover')
 eq(images_feed.entries[2].cover_thumb, 'https://x.org/small.gif', 'smallest raster picked as thumbnail')
+eq(images_feed.entries[3].cover, 'https://x.org/cover.svg', 'svg cover accepted by opds2')
 
 local summary_feed = assert(OPDS.parse_json(
   [[

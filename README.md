@@ -16,7 +16,8 @@ Source, releases and issues live on
 - **All your libraries in one place.** Add any OPDS catalog as a source. Each
   one keeps its own address and login.
 - **Browse and search.** Walk a catalog's shelves the same way you would on the
-  server, or search any catalog that offers it.
+  server, or search any catalog that offers it. Cover images include lazy
+  JPEG/GIF/BMP/WebP codecs and a bounded SVG renderer.
 - **Downloads you can trust.** Files are checked as they arrive and saved to
   the folder you choose.
 - **Dark mode**, following the reader or forced on and off.
