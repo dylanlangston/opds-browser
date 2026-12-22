@@ -17,3 +17,38 @@ eq(Html.to_text('&nbsp; A&mdash;B &#39;quoted&#39;'), "A—B 'quoted'", 'named a
 eq(Html.to_text('<p>Cut &amp; <b>bold</b></p>'), 'Cut & bold', 'nested inline bold')
 eq(Html.to_text('<p></p>'), '', 'empty paragraph')
 eq(Html.to_text(nil), '', 'nil input is safe')
+eq(Html.to_text('A&nbsp;B'), 'A B', 'nbsp maps to a space')
+eq(Html.to_text('&#65;&#x42;&#x1F600;'), 'AB😀', 'decimal and hex references decoded')
+eq(Html.to_text('&sbquo;x&bdquo; &lsaquo;y&rsaquo;'), '‚x„ ‹y›', 'quotation punctuation decoded')
+eq(
+  Html.to_text('&frac12; &frac14; &frac34; &plusmn; &minus;'),
+  '½ ¼ ¾ ± −',
+  'fractions and signs decoded'
+)
+eq(
+  Html.to_text('&euro;&pound;&yen;&cent;&curren;&sect;&para;&micro;'),
+  '€£¥¢¤§¶µ',
+  'currency and symbols decoded'
+)
+eq(Html.to_text('&alpha;&beta;&gamma;&pi;&Omega;&Delta;'), 'αβγπΩΔ', 'greek letters decoded')
+eq(
+  Html.to_text('&larr;&rarr;&uarr;&darr;&harr;&le;&ge;&ne;&asymp;'),
+  '←→↑↓↔≤≥≠≈',
+  'arrows and relations decoded'
+)
+eq(
+  Html.to_text('&infin; &sum; &prod; &radic; &part; &nabla; &isin;'),
+  '∞ ∑ ∏ √ ∂ ∇ ∈',
+  'math operators decoded'
+)
+eq(
+  Html.to_text('&spades;&clubs;&hearts;&diams;&check;&cross;&star;'),
+  '♠♣♥♦✓✗☆',
+  'symbol entities decoded'
+)
+eq(Html.to_text('&#0; &#xD800; &#1114112;'), '&#0; &#xD800; &#1114112;', 'invalid numeric references kept')
+eq(
+  Html.to_text('&bogus; &amp &; &#; &#xZZ;'),
+  '&bogus; &amp &; &#; &#xZZ;',
+  'unknown and malformed references kept'
+)
