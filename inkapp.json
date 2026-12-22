@@ -4,9 +4,11 @@
     {
       "app_id": "opdsbrowser",
       "name": "OPDS Browser",
-      "version": "2026.12.210613",
+      "version": "2026.12.220527",
       "description": "Browse, search and download books from OPDS catalogs such as Calibre-Web, Project Gutenberg and Open Library, with basic auth, cover images and downloads saved to the reader's folders.",
-      "devices": ["X4 Pro"],
+      "devices": [
+        "X4 Pro"
+      ],
       "category": "read",
       "package": "https://github.com/dylanlangston/opds-browser/releases/latest/download/opdsbrowser.xtapp",
       "icon": "icon.png",
