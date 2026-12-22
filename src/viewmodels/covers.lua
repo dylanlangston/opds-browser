@@ -296,7 +296,11 @@ end
 
 Covers.clear = function()
   Covers.cancel()
-  for _, url in ipairs(S.cover_order or {}) do
+  local urls = {}
+  for url in pairs(S.covers) do
+    urls[#urls + 1] = url
+  end
+  for _, url in ipairs(urls) do
     release(url)
   end
   S.cover_order, S.cover_queue, S.queued = {}, {}, {}

@@ -23,6 +23,9 @@ local STATUS = dofile('src/views/status.lua')
 local COVERCACHE = dofile('src/viewmodels/covercache.lua')
 local COVERS = dofile('src/viewmodels/covers.lua')
 local COVERFULL = dofile('src/viewmodels/coverfull.lua')
+local BOOKSUMMARY = dofile('src/viewmodels/booksummary.lua')
+local BOOKLINKS = dofile('src/viewmodels/booklinks.lua')
+local BOOKCOVER = dofile('src/views/bookcover.lua')
 local DOWNLOAD = dofile('src/viewmodels/download.lua')
 local MARQUEE = dofile('src/viewmodels/marquee.lua')
 
@@ -267,13 +270,18 @@ end
 function on_leave()
   LOG.info('app', 'leaving')
   CATALOG.cancel()
+  BOOKSUMMARY.cancel()
+  BOOKLINKS.cancel()
   DOWNLOAD.cancel()
   COVERFULL.release()
-  COVERS.cancel()
+  COVERS.clear()
+  BOOKCOVER.release()
   MARQUEE.stop()
   S.anim = nil
   S.busy = false
   S.pulse_on = false
+  S.cover_full = nil
+  S.cover_zoom, S.cover_cx, S.cover_cy = 1, nil, nil
   Async.cancel_all()
   COVERCACHE.flush()
   LOG.flush()
