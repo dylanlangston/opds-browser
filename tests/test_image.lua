@@ -12,6 +12,19 @@ eq(Image.format('<?xml version="1.0"?><svg>'), 'svg', 'xml wrapped svg')
 eq(Image.format('<!DOCTYPE html><html>'), 'html', 'html')
 eq(Image.format('not an image'), nil, 'unknown')
 eq(Image.format(''), nil, 'empty')
+local svg_prolog = '\239\187\191<?xml version="1.0"?><!-- note -->'
+  .. '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'
+  .. '<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:rect width="1" height="1"/></svg:svg>'
+eq(Image.format(svg_prolog), 'svg', 'bom comment doctype namespaced svg')
+local root, gt = Image.svg_root(svg_prolog)
+eq(svg_prolog:sub(root, root + 7), '<svg:svg', 'svg root location')
+eq(svg_prolog:byte(gt), 62, 'svg root end')
+local long_svg = '<?xml version="1.0"?><!--' .. string.rep('x', 4096) .. '--><svg viewBox="0 0 1 1"/>'
+eq(Image.format(long_svg), 'svg', 'svg after long prolog')
+local too_long_svg = '<!--' .. string.rep('x', Image.SNIFF_BYTES) .. '--><svg/>'
+eq(Image.format(too_long_svg), nil, 'svg prolog beyond sniff limit')
+eq(Image.svg_root('<html><body/></html>'), nil, 'non-svg root rejected')
+eq(Image.svg_root('<!-- unterminated <svg/>'), nil, 'unterminated svg prolog rejected')
 
 local DataURL = dofile('src/image/dataurl.lua')
 eq(DataURL.mime('data:image/png;base64,abc'), 'image/png', 'data url mime')

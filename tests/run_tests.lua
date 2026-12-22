@@ -22,6 +22,18 @@ local function reset()
   end
 end
 
+local __dofile = dofile
+local __async
+rawset(_ENV, 'dofile', function(path)
+  if path == 'src/async.lua' then
+    if __async == nil then
+      __async = __dofile(path)
+    end
+    return __async
+  end
+  return __dofile(path)
+end)
+
 local function list_tests()
   local out = {}
   if arg and #arg > 0 then

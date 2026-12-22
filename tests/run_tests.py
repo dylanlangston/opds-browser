@@ -25,6 +25,15 @@ function done()
   for _, f in ipairs(T.failures) do io.stderr:write('  FAIL ' .. f .. '\n') end
   return T.pass, T.fail
 end
+local __dofile = dofile
+local __async
+function dofile(path)
+  if path == 'src/async.lua' then
+    if __async == nil then __async = __dofile(path) end
+    return __async
+  end
+  return __dofile(path)
+end
 """
 
 
