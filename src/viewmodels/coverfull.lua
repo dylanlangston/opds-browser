@@ -153,7 +153,7 @@ Coverfull.load = function(url)
       return
     end
     local _, err = Session.request(url, {
-      ['Accept'] = 'image/jpeg, image/png, image/webp, image/gif, */*',
+      ['Accept'] = Image.ACCEPT,
     }, {
       to = 'files',
       name = name,

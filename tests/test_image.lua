@@ -1,5 +1,7 @@
 local Image = dofile('src/image.lua')
 
+eq(Image.ACCEPT, 'image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1', 'shared image accept header')
+check(not Image.ACCEPT:find('image/webp', 1, true), 'webp is not preferred explicitly')
 eq(Image.format('\255\216\255\224'), 'jpeg', 'jpeg magic')
 eq(Image.format('\137PNG\r\n\26\n' .. 'rest'), 'png', 'png magic')
 eq(Image.format('BM' .. 'rest'), 'bmp', 'bmp magic')

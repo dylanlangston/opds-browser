@@ -160,7 +160,7 @@ next_cover = function()
             return
           end
           local _, err = Session.request(item.url, {
-            ['Accept'] = 'image/jpeg, image/png, image/gif',
+            ['Accept'] = Image.ACCEPT,
           }, {
             to = 'files',
             name = tmp,

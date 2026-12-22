@@ -3,6 +3,7 @@
 -- app's own decoders or fallbacks.
 
 local Image = {}
+Image.ACCEPT = 'image/png, image/jpeg, image/bmp, image/gif, */*;q=0.1'
 
 Image.format = function(data)
   if type(data) ~= 'string' or data == '' then
